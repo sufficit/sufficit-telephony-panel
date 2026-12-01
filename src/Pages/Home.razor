@@ -83,6 +83,7 @@
             @if (LoginFailed) { <SUIAlert ToneValue="SUITone.Warning">@Text["Sign-in could not be completed. Try again; if it persists, ask the team to check the application's Identity registration."]</SUIAlert> }
             <p class="muted">@Text["Listening and whispering require a separate supervision permission."]</p></aside>
         </section>
+        @if (!HermesEmbed) { <ProductCards /> }
     }
     else
     {

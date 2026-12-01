@@ -98,6 +98,13 @@ builder.Services.AddSingleton(new BoardInventoryStore(builder.Configuration["Pan
     ?? "/var/lib/sufficit-telephony-panel/known-resources.json"));
 builder.Services.AddScoped<BoardInventoryAccess>();
 builder.Services.AddSingleton<SupportChat>();
+builder.Services.AddHttpClient(Sufficit.Telephony.Panel.Showcase.ProductShowcase.ClientName, client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(5);
+    client.MaxResponseContentBufferSize = 128 * 1024;
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddSingleton(sp => new Sufficit.Telephony.Panel.Showcase.ProductShowcase(sp.GetRequiredService<IHttpClientFactory>(),
+    sp.GetRequiredService<TimeProvider>(), builder.Configuration["Panel:LandingPages"]));
 builder.Services.AddSingleton<DisplayPairing>();
 builder.Services.AddSingleton<PanelImpersonation>();
 builder.Services.AddHttpContextAccessor();

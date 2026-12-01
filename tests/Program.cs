@@ -31,6 +31,7 @@ await CustomerAccessChecks.Run(Check);
 await RepresentativePortfolioChecks.Run(Check);
 await DisplayPairingChecks.Run(Check);
 await ImpersonationChecks.Run(Check);
+await ProductShowcaseChecks.Run(Check);
 var clock = new FakeClock();
 var http = new FakeHttp { Body = "{\"sub\":\"operator-a\",\"role\":[\"manager\"]}" };
 using var sessions = new PanelSessions(http, clock);

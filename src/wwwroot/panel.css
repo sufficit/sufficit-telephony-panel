@@ -137,6 +137,13 @@ footer { display:flex; justify-content:space-between; gap:16px; border-top:1px s
 .entry { display:grid; grid-template-columns:1.1fr .8fr; gap:80px; padding:60px 0; }
 .entry h1 { max-width:15ch; font-size:clamp(38px,5vw,62px); }
 .entry aside { padding:28px; background:var(--sui-surface-2); border-radius:14px; }
+.products { padding:0 0 60px; }
+.products h2 { font-size:18px; }
+.products ul { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:16px; margin:18px 0 0; padding:0; list-style:none; }
+.products a { display:flex; flex-direction:column; gap:8px; height:100%; padding:16px; border:1px solid var(--sui-border); border-radius:12px; color:inherit; text-decoration:none; }
+.products a:hover, .products a:focus-visible { border-color:var(--sui-color-primary); }
+.products a span { flex:1; color:var(--sui-text-secondary); font-size:14px; }
+.products a em { color:var(--sui-color-primary); font-size:14px; font-style:normal; font-weight:600; }
 .skip-link { position:absolute; top:-100px; }
 .skip-link:focus { top:5px; padding:12px; background:var(--sui-surface); z-index:10; }
 @keyframes detail-in { from { transform:translateY(6px); clip-path:inset(0 0 8px 0 round 14px); } to { transform:none; clip-path:inset(0 round 14px); } }

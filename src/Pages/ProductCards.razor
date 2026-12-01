@@ -1,0 +1,33 @@
+@using Sufficit.Telephony.Panel.Showcase
+@implements IDisposable
+@inject ProductShowcase Showcase
+@inject PanelText Text
+
+@* Drawn only after the list arrives; nothing when it is empty or the landing pages service fails. *@
+@if (Cards.Count > 0)
+{
+    <section class="products" aria-labelledby="products-title">
+        <h2 id="products-title">@Text["Sufficit products"]</h2>
+        <ul>
+            @foreach (var card in Cards)
+            {
+                <li @key="card.Key"><a href="@card.Url" target="_blank" rel="noopener"><strong>@card.Title</strong><span>@card.Summary</span><em aria-hidden="true">@Text["Learn more"] →</em></a></li>
+            }
+        </ul>
+    </section>
+}
+
+@code {
+    private readonly CancellationTokenSource _disposed = new();
+    private IReadOnlyList<ProductCard> Cards { get; set; } = [];
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try { Cards = await Showcase.Cards(_disposed.Token); }
+        catch (OperationCanceledException) { return; }
+        if (Cards.Count > 0) await InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose() { _disposed.Cancel(); _disposed.Dispose(); }
+}
