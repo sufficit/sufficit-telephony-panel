@@ -37,8 +37,12 @@ public sealed class ProductShowcase(IHttpClientFactory clients, TimeProvider tim
             using var client = clients.CreateClient(ClientName);
             var response = await client.GetFromJsonAsync<ProductShowcaseResponse>(_address, cancellationToken);
             return (response?.Pages ?? [])
-                .Where(card => !string.IsNullOrWhiteSpace(card.Title) && Uri.TryCreate(card.Url, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps)
-                .Select(card => card with { Url = card.Url + (card.Url.Contains('?') ? "&" : "?") + "utm_source=sufficit-telephony-panel&utm_medium=product-card" })
+                .Where(card => !string.IsNullOrWhiteSpace(card.Title) && IsHttps(card.Url))
+                .Select(card => card with
+                {
+                    Url = card.Url + (card.Url.Contains('?') ? "&" : "?") + "utm_source=sufficit-telephony-panel&utm_medium=product-card",
+                    Icon = IsHttps(card.Icon) ? card.Icon : null
+                })
                 .ToList();
         }
         catch (Exception error) when (error is HttpRequestException or System.Text.Json.JsonException or NotSupportedException
@@ -47,4 +51,7 @@ public sealed class ProductShowcase(IHttpClientFactory clients, TimeProvider tim
             return [];
         }
     }
+
+    private static bool IsHttps(string? address) =>
+        Uri.TryCreate(address, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps;
 }

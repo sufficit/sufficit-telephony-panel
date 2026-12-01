@@ -11,7 +11,7 @@
         <ul>
             @foreach (var card in Cards)
             {
-                <li @key="card.Key"><a href="@card.Url" target="_blank" rel="noopener"><strong>@card.Title</strong><span>@card.Summary</span><em aria-hidden="true">@Text["Learn more"] →</em></a></li>
+                <li @key="card.Key"><a href="@card.Url" target="_blank" rel="noopener"><strong>@if (card.Icon is { } icon) { <img src="@icon" alt="" width="36" height="36" loading="lazy" /> }@card.Title</strong><span>@card.Summary</span><em aria-hidden="true">@Text["Learn more"] →</em></a></li>
             }
         </ul>
     </section>

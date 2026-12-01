@@ -8,6 +8,7 @@ our products.
 - `Showcase/ProductShowcase` reads `GET /api/public/showcase` from the landing pages service
   (`Panel:LandingPages`, default `https://landing.sufficit.com.br`), at most once every five
   minutes for all visitors. Only titled `https` entries are kept; a failure shows no cards.
+- Each card shows the product icon when the list brings one (`https` only).
 - Links open in a new tab with `utm_source=sufficit-telephony-panel&utm_medium=product-card`.
 
 Validation: `dotnet run --project tests/Panel.Tests.csproj` passed 1755 checks, including

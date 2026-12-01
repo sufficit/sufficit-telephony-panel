@@ -142,6 +142,8 @@ footer { display:flex; justify-content:space-between; gap:16px; border-top:1px s
 .products ul { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:16px; margin:18px 0 0; padding:0; list-style:none; }
 .products a { display:flex; flex-direction:column; gap:8px; height:100%; padding:16px; border:1px solid var(--sui-border); border-radius:12px; color:inherit; text-decoration:none; }
 .products a:hover, .products a:focus-visible { border-color:var(--sui-color-primary); }
+.products a strong { display:flex; align-items:center; gap:10px; }
+.products a img { flex:none; width:36px; height:36px; object-fit:contain; border-radius:8px; }
 .products a span { flex:1; color:var(--sui-text-secondary); font-size:14px; }
 .products a em { color:var(--sui-color-primary); font-size:14px; font-style:normal; font-weight:600; }
 .skip-link { position:absolute; top:-100px; }
