@@ -5,8 +5,6 @@ namespace Sufficit.Telephony.Panel.Operations;
 public sealed record QueueDiagnosticEvent(long Id, DateTimeOffset OccurredAt, string Kind, string? Extension, string? Reason);
 public sealed record QueueDiagnosticHealth(long Accepted, long Written, long Dropped, int Pending, bool StorageAvailable);
 public sealed record QueueDiagnosticEvents(Guid ContextId, Guid NodeId, Guid VisitId, QueueDiagnosticEvent[] Items, long? NextCursor, QueueDiagnosticHealth Health);
-public sealed record QueueDiagnosticCall(Guid VisitId, Guid QueueId, string ChannelId, string Status, DateTimeOffset EnteredAt, DateTimeOffset? AnsweredAt, DateTimeOffset? EndedAt);
-public sealed record QueueDiagnosticCalls(Guid ContextId, Guid NodeId, QueueDiagnosticCall[] Items, string? NextCursor);
 public sealed record QueueDiagnosticQueueReport(Guid QueueId, long Entered, long Answered, long Abandoned, long TimedOut, decimal? AverageWaitSeconds, long AnsweredWithinSla, int SlaSeconds);
 public sealed record QueueDiagnosticReport(Guid ContextId, Guid NodeId, QueueDiagnosticQueueReport[] Items);
 /// <summary>Work shift report (sufficit-ari /report/shift, 0.20.14+): per local day and queue, plus answered per extension.</summary>
@@ -65,7 +63,8 @@ public sealed class QueueDiagnosticsReader(QueueBoardReader sources, IHttpClient
             (e.NextCursor is null || e.Items.Length>0 && e.NextCursor==e.Items[^1].Id) &&
             e.Health is not null && e.Health.Dropped >= 0 && e.Health.Accepted>=0 && e.Health.Written>=0 && e.Health.Pending>=0,
         QueueDiagnosticCalls c => c.ContextId == context && c.NodeId == node && c.Items is { Length: <= 100 } && c.NextCursor?.Length is not > 80 &&
-            c.Items.All(i => i is not null && i.VisitId != Guid.Empty && i.QueueId != Guid.Empty && i.ChannelId is {Length: >0 and <=150} && i.Status is {Length: >0 and <=24}),
+            c.Items.All(i => i is not null && i.VisitId != Guid.Empty && i.QueueId != Guid.Empty && i.ChannelId is {Length: >0 and <=150} && i.Status is {Length: >0 and <=24} &&
+                (i.Progress is null || i.Progress.Valid())),
         QueueConfigurationSet c => c.ContextId == context && c.NodeId == node && c.Items is { Length: <= 500 } && c.Items.All(i => i is not null &&
             Guid.TryParseExact(i.QueueId, "N", out _) && i.Title is { Length: <= 256 } && i.Strategy is { Length: > 0 and <= 32 } &&
             i.MaxWaiting >= 0 && i.GroupSize >= 0 && i.AgentTimeoutSeconds >= 0 && i.MaxPenalty >= 0 && (i.PenaltySteps?.Length ?? 0) <= 50 &&

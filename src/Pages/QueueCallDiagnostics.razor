@@ -29,10 +29,25 @@
     }
     @if (Calls is not null)
     {
-        <SUITable T="QueueDiagnosticCall" Items="Calls.Items" Dense="true" StackOnMobile="true" ColumnCount="4">
-            <HeaderContent><SUITh>@Text["Entered"]</SUITh><SUITh>@Text["Result"]</SUITh><SUITh>@Text["Conversation"]</SUITh><SUITh>@Text["Diagnostics"]</SUITh></HeaderContent>
+        @if (Calls.Health is { Dropped: > 0 } or { StorageAvailable: false })
+        { <SUIAlert ToneValue="SUITone.Warning">@Text["The collector reported an event gap. Some call histories may be incomplete."]</SUIAlert> }
+        <SUITable T="QueueDiagnosticCall" Items="Calls.Items" Dense="true" StackOnMobile="true" ColumnCount="5">
+            <HeaderContent><SUITh>@Text["Entered"]</SUITh><SUITh>@Text["Result"]</SUITh><SUITh>@Text["Queue progress"]</SUITh><SUITh>@Text["Conversation"]</SUITh><SUITh>@Text["Diagnostics"]</SUITh></HeaderContent>
             <RowTemplate><SUITd DataLabel="@Text["Entered"]">@Time(context.EnteredAt)</SUITd>
                 <SUITd DataLabel="@Text["Result"]">@Text[Outcome(context.Status)]</SUITd>
+                <SUITd DataLabel="@Text["Queue progress"]">
+                    @if (context.Progress is { } progress)
+                    {
+                        @if (progress.ConnectedExtension is { } agent)
+                        { <div>@Text["Answered by extension"] @agent</div> }
+                        @if (progress.DialedExtensions is { Length: > 0 } dialed)
+                        { <div>@Text["Dial attempts"]: @string.Join(", ", dialed)@if (progress.DialedCount > dialed.Length) { <span> (+@(progress.DialedCount - dialed.Length))</span> }</div> }
+                        else if (progress.ConnectedExtension is null)
+                        { <div>@Text[progress.OfferObserved ? "Offer created" : "Queue visit recorded"]</div> }
+                        @if (progress.Incomplete) { <div class="muted">@Text["Incomplete history"]</div> }
+                    }
+                    else { <span class="muted">@Text["Progress unavailable"]</span> }
+                </SUITd>
                 <SUITd DataLabel="@Text["Conversation"]">@(context.Status=="completed" && context.AnsweredAt.HasValue && context.EndedAt.HasValue ? $"{Math.Max(0,(context.EndedAt.Value-context.AnsweredAt.Value).TotalSeconds).ToString("N1",Text.Culture)} s" : "—")</SUITd>
                 <SUITd DataLabel="@Text["Diagnostics"]"><SUIButton VariantValue="SUIVariant.Text" Disabled="Busy" OnClick="() => SelectCall(context)">@Text["View timeline"]</SUIButton></SUITd></RowTemplate>
             <NoRecordsContent>@Text["No calls observed in this period."]</NoRecordsContent>

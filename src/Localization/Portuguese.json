@@ -1,4 +1,11 @@
 {
+  "The collector reported an event gap. Some call histories may be incomplete.": "O coletor indicou falha na coleta. O histórico de algumas chamadas pode estar incompleto.",
+  "Queue visit recorded": "Visita à fila registrada",
+  "Progress unavailable": "Percurso indisponível",
+  "Incomplete history": "Histórico incompleto",
+  "Dial attempts": "Tentativas de discagem",
+  "Answered by extension": "Atendida pelo ramal",
+  "Queue progress": "Percurso na fila",
   "No incoming calls": "Sem chamadas recebidas",
   "Some call sources are unavailable. Call totals may be incomplete.": "Algumas fontes de chamadas estão indisponíveis. O total de chamadas pode estar incompleto.",
   "Resize extensions and sidebar": "Redimensionar ramais e coluna lateral",

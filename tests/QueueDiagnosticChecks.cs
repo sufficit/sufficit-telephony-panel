@@ -9,6 +9,14 @@ static class QueueDiagnosticChecks
         check(!QueueDiagnosticsReader.Valid(eventPage with {ContextId=Guid.NewGuid()},context,node),"Diagnostic history never crosses tenant");
         check(!QueueDiagnosticsReader.Valid(eventPage with {NodeId=Guid.NewGuid()},context,node),"Diagnostic history never crosses node");
         check(!QueueDiagnosticsReader.Valid(eventPage with {Items=Enumerable.Repeat(eventPage.Items[0],101).ToArray()},context,node),"Diagnostic page has at most 100 events");
+        var visitRow = new QueueDiagnosticCall(visit, Guid.NewGuid(), "call", "abandoned", DateTimeOffset.UtcNow, null, DateTimeOffset.UtcNow);
+        var calls = new QueueDiagnosticCalls(context, node, [visitRow], null);
+        check(QueueDiagnosticsReader.Valid(calls,context,node), "Older sources can omit call progress");
+        var progress = new QueueCallProgress(["6001","6002"],2,null,true,false);
+        check(QueueDiagnosticsReader.Valid(calls with {Items=[visitRow with {Progress=progress}]},context,node),
+            "Abandoned call with parallel attempts requires no connected extension");
+        check(!QueueDiagnosticsReader.Valid(calls with {Items=[visitRow with {Progress=progress with {DialedCount=8}}]},context,node),
+            "Progress rejects inconsistent extension totals");
         var shift=new QueueShiftReport(context,node,20,[new(new DateOnly(2026,10,23),Guid.NewGuid(),10,8,1,1,12.5m,7)],[new(Guid.NewGuid(),"6004",5)]);
         check(QueueDiagnosticsReader.Valid(shift,context,node),"Shift report accepted for exact tenant/node");
         check(!QueueDiagnosticsReader.Valid(shift with {ContextId=Guid.NewGuid()},context,node),"Shift report never crosses tenant");
