@@ -7,7 +7,7 @@ using Sufficit.Telephony.Monitor;
 
 namespace Sufficit.Telephony.Panel.Operations;
 
-public sealed class OperationsApi(IHttpClientFactory clients)
+public sealed partial class OperationsApi(IHttpClientFactory clients)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     { Converters = { new JsonStringEnumConverter() } };

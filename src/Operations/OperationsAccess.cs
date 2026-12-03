@@ -40,6 +40,14 @@ public sealed class OperationsAccess(AuthenticationStateProvider authentication,
         if (result is not null && !permissions.CanRead(result.ContextId)) throw new UnauthorizedAccessException();
         return result;
     }
+    public async Task<AnnouncementPass[]> Announcements(Guid context,string node,string channel,DateTimeOffset entered,CancellationToken ct)
+    {
+        if (!(await Permissions(ct)).CanRead(context)) throw new UnauthorizedAccessException();
+        var result = await api.Announcements(await Token(ct),context,node,channel,entered,ct);
+        if (!(await Permissions(ct)).CanRead(context)) throw new UnauthorizedAccessException();
+        return result;
+    }
+
     public async Task<QueueAccounting> Accounting(Guid context,string node,string recordId,CancellationToken ct)
     {
         if(!(await Permissions(ct)).CanRead(context))throw new UnauthorizedAccessException();

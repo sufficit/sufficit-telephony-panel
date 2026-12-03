@@ -59,6 +59,11 @@
         <section class="queue-call-timeline" aria-label="@Text["Call timeline"]">
             <h4>@Text["Call timeline"]</h4>
             <code>@Events.VisitId.ToString("N")</code>
+            @if (AnnouncementChannel is { } channel && AnnouncementEntered is { } entered && Sources.FirstOrDefault(s => s.ContextId==Events.ContextId && s.NodeId==Events.NodeId) is { } source)
+            {
+                <QueueAnnouncementTimeline @key="(Source,Events.VisitId)" Context="Events.ContextId" Node="@source.Node"
+                    Channel="@channel" Entered="entered" Demo="Demo" />
+            }
             @if (SelectedCall is not null)
             {
                 <p>@Text["Wait before connection"]: @(SelectedCall.AnsweredAt is { } answer ? $"{Math.Max(0,(answer-SelectedCall.EnteredAt).TotalSeconds).ToString("N1",Text.Culture)} s" : "—") · @Text["Channel"]: @SelectedCall.ChannelId</p>
@@ -144,7 +149,10 @@
         var page=Demo ? QueueMonitorFixture.Calls(context,node) : await Access.Diagnostic<QueueDiagnosticCalls>(context,node,path,Lifetime.Token);
         if(version==Version && !Disposed) Calls=page;
     });
-    private Task SelectCall(QueueDiagnosticCall call) { Accounting=null;AccountingError=null;SelectedCall=call; return ReadEvents(call.VisitId,0); }
+    private string? AnnouncementChannel => SelectedCall?.ChannelId ?? (LiveSelection ? SelectedVisit?.Visit.ChannelId : null);
+    private DateTimeOffset? AnnouncementEntered => SelectedCall?.EnteredAt ?? (LiveSelection ? SelectedVisit?.Visit.EnteredAt : null);
+    private bool LiveSelection => SelectedVisit != null && Events != null && SelectedVisit.Visit.Id.Equals(Events.VisitId.ToString("N"), StringComparison.OrdinalIgnoreCase);
+    private Task SelectCall(QueueDiagnosticCall call) { Events=null;Accounting=null;AccountingError=null;SelectedCall=call; return ReadEvents(call.VisitId,0); }
     private Task ReadNextEvents() => Events is { NextCursor: { } next } e ? ReadEvents(e.VisitId,next) : Task.CompletedTask;
     private Task ReadEvents(Guid visit,long after) => Execute(async (context,node) =>
     {

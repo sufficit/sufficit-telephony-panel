@@ -1,0 +1,40 @@
+@using Sufficit.Telephony.Panel.Operations
+@inject OperationsAccess Access
+@implements IDisposable
+
+<h5>@Text["Announcements before queue entry"]</h5>
+@if (Message != null) { <p class="muted">@Text[Message]</p> }
+else
+{
+    <ol>@foreach (var pass in Passes)
+        {
+            <li><time>@pass.At.ToLocalTime().ToString("T", Text.Culture)</time> · @Text[pass.Label]
+                @if (pass.ElapsedSeconds is int seconds) { <span> · @seconds s</span> }
+                <small> · @(pass.Title ?? pass.AnnouncementId.ToString("N"))</small>
+            </li>
+        }</ol>
+}
+
+@code {
+    [Parameter] public Guid Context { get; set; }
+    [Parameter] public string Node { get; set; } = "";
+    [Parameter] public string Channel { get; set; } = "";
+    [Parameter] public DateTimeOffset Entered { get; set; }
+    [Parameter] public bool Demo { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private AnnouncementPass[] Passes = [];
+    private string? Message = "Loading announcement history";
+    protected override async Task OnInitializedAsync()
+    {
+        if (Entered < DateTimeOffset.UtcNow.AddDays(-5)) { Message="Announcement audit retention has elapsed"; return; }
+        try
+        {
+            Passes = Demo ? [new(Guid.Parse("33333333-3333-4333-8333-333333333334"),Entered.AddSeconds(-8),"Announcement playback completed",8)]
+                : await Access.Announcements(Context,Node,Channel,Entered,lifetime.Token);
+            Message = Passes.Length == 0 ? "No matching announcement audit for this visit" : null;
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException or InvalidOperationException or UnauthorizedAccessException or System.Text.Json.JsonException or OperationCanceledException)
+        { Message = "Announcement history unavailable"; }
+    }
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

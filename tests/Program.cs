@@ -26,6 +26,7 @@ await SessionStoreChecks.Run(Check);
 RegistrationChecks.Run(Check);
 EndpointRegistrationChecks.Run(Check);
 QueueDiagnosticChecks.Run(Check);
+AnnouncementHistoryChecks.Run(Check);
 await AccountingChecks.Run(Check);
 await CustomerAccessChecks.Run(Check);
 await RepresentativePortfolioChecks.Run(Check);
