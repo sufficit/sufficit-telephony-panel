@@ -33,8 +33,10 @@ html .board-only .board-focus .board-trunks, html .board-only .board-focus .boar
 .board-section-heading h3 { font-size:13px; font-weight:650; margin:0; }
 .board-section-heading span { font-size:12px; font-variant-numeric:tabular-nums; }
 .board-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:6px; padding:8px; align-content:start; max-height:65vh; min-height:300px; overflow-y:auto; scrollbar-color:var(--sui-border-strong) var(--sui-surface-3); }
+.board-tile, .board-queues ::deep .sui-skeleton-card { min-height:62px; border-radius:5px; }
+.board-queues ::deep .sui-skeleton-card { height:auto; }
 /* A taller card stretches its grid row; keep every card's content pinned to the top instead of the button's default vertical centering. */
-.board-tile { display:flex; flex-direction:column; justify-content:flex-start; align-items:stretch; width:100%; min-width:0; min-height:62px; text-align:left; font:inherit; padding:6px 8px; border:1px solid var(--sui-border-strong); border-radius:5px; color:var(--sui-text-primary); background:var(--sui-surface-2); cursor:pointer; transition:background-color .2s,border-color .2s; }
+.board-tile { display:flex; flex-direction:column; justify-content:flex-start; align-items:stretch; width:100%; min-width:0; text-align:left; font:inherit; padding:6px 8px; border:1px solid var(--sui-border-strong); color:var(--sui-text-primary); background:var(--sui-surface-2); cursor:pointer; transition:background-color .2s,border-color .2s; }
 .board-tile.tone-online { background:color-mix(in srgb,var(--sui-color-success) 16%,var(--sui-surface)); }
 .board-tile.tone-dialing, .board-tile.tone-busy { background:color-mix(in srgb,var(--sui-color-warning) 22%,var(--sui-surface)); }
 .board-tile.tone-ringing { background:color-mix(in srgb,var(--sui-color-info) 20%,var(--sui-surface)); }
@@ -88,7 +90,7 @@ html .board-only .board-focus .board-trunks, html .board-only .board-focus .boar
  .board-sidebar { grid-template-columns:1fr; }
  .board-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; padding:6px; }
  .board-legend { gap:8px 12px; }
- .board-tile { min-height:68px; }
+ .board-tile, .board-queues ::deep .sui-skeleton-card { min-height:68px; }
 }
 .board-card { position: relative; min-width: 0; }
 .board-card > .board-tile { width: 100%; height: 100%; padding-inline-end: 34px; }

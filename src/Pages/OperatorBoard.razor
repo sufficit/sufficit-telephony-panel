@@ -44,7 +44,13 @@
                 </header>
                 @if (QueueLoading) { <p class="sr-only" role="status">@Text["Loading queues…"]</p> }
                 <div class="board-queues" aria-busy="@(QueueLoading ? "true" : null)">
-                    @if (QueueLoading) { <SUISkeletonLoader Type="SUISkeletonType.Table" aria-hidden="true" /> }
+                    @if (QueueLoading)
+                    {
+                        @for (var index = 0; index < 3; index++)
+                        {
+                            <SUISkeletonLoader Type="SUISkeletonType.Card" aria-hidden="true" />
+                        }
+                    }
                     else { @foreach (var tile in queues.Take(40)) { @TileButton(tile) } }
                 </div>
                 @if (!QueueLoading && queues.Length == 0)

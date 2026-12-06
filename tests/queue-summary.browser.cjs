@@ -11,14 +11,23 @@ const fs = require('node:fs');
   const region=page.locator('#board-queue-region');
   await page.addInitScript(() => {
    const states = window.queueStartupStates = [];
+   const bounds = element => {
+    const { width, height, top } = element.getBoundingClientRect();
+    return { width, height, top };
+   };
    new MutationObserver(() => {
     const region = document.getElementById('board-queue-region');
     if (!region || region.querySelector('.board-tile')) return;
     const total = region.querySelector('.board-totals');
     const status = region.querySelector('[role="status"]');
-    const state = { busy: region.querySelector('.board-queues')?.getAttribute('aria-busy'), total: total?.textContent.trim(),
+    const grid = region.querySelector('.board-queues');
+    const style = getComputedStyle(grid);
+    const state = { busy: grid.getAttribute('aria-busy'), total: total?.textContent.trim(),
      tooltip: total?.getAttribute('title'), status: status?.textContent.trim(), statusWidth: status?.getBoundingClientRect().width,
      placeholder: Boolean(region.querySelector('.sui-skeleton-loader[aria-hidden="true"]')),
+     availableWidth: grid.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+     gap: parseFloat(style.rowGap),
+     dimensions: Array.from(region.querySelectorAll('.sui-skeleton'), bounds),
      empty: Boolean(region.querySelector('.board-empty:not([role])')) };
     if (JSON.stringify(states.at(-1)) !== JSON.stringify(state)) states.push(state);
    }).observe(document, { childList: true, subtree: true, attributes: true, characterData: true });
@@ -78,6 +87,19 @@ const fs = require('node:fs');
   await page.goto(base+'&queuesummarypreview=partial&q=no-matching-queue-fixture');
   await region.getByText('Dados das filas indisponíveis.').waitFor();
   assert.equal((await region.locator('.board-totals').innerText()).trim(),'—');
+  for (const viewport of [{width:1440,height:1000}, {width:390,height:844}]) {
+   await page.setViewportSize(viewport);
+   await page.goto(base.replace('acdpreview=waiting','acdpreview=empty')+'&contextid=11111111111171118111111111111111');
+   await queue.waitFor();
+   const card = await queue.boundingBox();
+   const { dimensions: placeholders, availableWidth, gap } = await page.evaluate(() => window.queueStartupStates[0]);
+   assert.equal(placeholders?.length, 3);
+   for (const placeholder of placeholders) {
+    assert(Math.abs(placeholder.width - availableWidth) <= 1 && Math.abs(placeholder.height - card.height) <= 1,
+     `Queue placeholder must match the idle card at ${viewport.width}px: ${JSON.stringify({placeholder, card})}`);
+   }
+   assert(Math.abs(placeholders[1].top - placeholders[0].top - card.height - gap) <= 1, 'Queue placeholder uses the card gap');
+  }
   assert.deepEqual(errors,[]);
   console.log('PASS queue summary: partial coverage, distinct native replicas, retained history, current-first order, complete coverage and mobile overflow');
  } finally {await browser.close();}
