@@ -11,9 +11,8 @@
       "node": "",
       "enabled": true,
       "patterns": [
-        "SIP/in-gtgi",
-        "SIP/in-gtgi-panel",
-        "SIP/out-gtgi"
+        "PJSIP/xep-83e3c803cef1f111a256f26e44c3a574",
+        "PJSIP/xep-88a0610acbf1f111a256f26e44c3a574"
       ]
     },
     {
