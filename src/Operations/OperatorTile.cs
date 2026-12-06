@@ -120,20 +120,39 @@ public sealed record OperatorTile(string Id, string Title, string Node, EventsPa
     public bool SeenOn(string node) => Node == node || Nodes.Contains(node);
     /// <summary>Observed device and node, or the configured numeric identity when there is no observation.</summary>
     public string Where => (Device switch { ExtensionPresenceState.WebRtc => "WebRTC · ", ExtensionPresenceState.Pjsip => "PJSIP · ",
-        ExtensionPresenceState.Sip => "SIP · ", "iax2" => "IAX2 · ", _ => CatalogueLocation }) + Node + (Nodes.Length > 1 ? $" +{Nodes.Length - 1}" : "");
-    private string CatalogueLocation
+        ExtensionPresenceState.Sip => "SIP · ", "iax2" => "IAX2 · ",
+        _ => Rows.Length == 0 && CatalogueIdentity is { } identity ? identity + " · " : "" })
+        + Node + (Nodes.Length > 1 ? $" +{Nodes.Length - 1}" : "");
+
+    public string DisplayTitle
     {
         get
         {
-            if (Kind != EventsPanelCardKind.PEER || Rows.Length != 0) return "";
+            if (CatalogueIdentity is not { } identity) return Title;
+            var digits = identity[(identity.IndexOf('/') + 1)..];
+            var number = digits.Length > 4 ? digits[^4..] : digits;
+            if (string.IsNullOrWhiteSpace(Title) || Title == identity || Title == digits) return number;
+            if (Title.StartsWith(number, StringComparison.Ordinal)
+                && (Title.Length == number.Length || char.IsWhiteSpace(Title[number.Length]) || Title[number.Length] is '·' or '-' or ':'))
+                return Title;
+            return $"{number} · {Title}";
+        }
+    }
+
+    private string? CatalogueIdentity
+    {
+        get
+        {
+            if (Kind != EventsPanelCardKind.PEER) return null;
             foreach (var key in Keys)
             {
-                if (!(key.StartsWith("^SIP/", StringComparison.Ordinal) || key.StartsWith("^PJSIP/", StringComparison.Ordinal))) continue;
+                if (!(key.StartsWith("^SIP/", StringComparison.Ordinal) || key.StartsWith("^PJSIP/", StringComparison.Ordinal)
+                    || key.StartsWith("^IAX2/", StringComparison.Ordinal))) continue;
                 var identity = key.TrimEnd('$');
                 var digits = identity[(identity.IndexOf('/') + 1)..];
-                if (digits.Length is > 0 and <= 20 && digits.All(char.IsAsciiDigit)) return identity[1..] + " · ";
+                if (digits.Length is > 0 and <= 20 && digits.All(char.IsAsciiDigit)) return identity[1..];
             }
-            return "";
+            return null;
         }
     }
     private const string DevicePrefix = "device:";

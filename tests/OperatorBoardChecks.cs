@@ -65,5 +65,15 @@ internal static class OperatorBoardChecks
         var catalogueTile = OperatorTile.Create([catalogue], new Dictionary<EventsPanelCardInfo, List<ObservedResource>>()).Single();
         check(catalogueTile.Where.Contains("SIP/0004756200") && catalogueTile.Status.Tone == "unknown",
             "Catalogue shows the dialable SIP identity even without a live observation");
+        check(catalogueTile.DisplayTitle == "6200 · Support", "Legacy SIP catalogue uses the friendly number before the label");
+        check((catalogueTile with { Rows = [peer] }).DisplayTitle == "6200 · Support", "Friendly title survives live observations");
+        check((catalogueTile with { Title = "6200 · Support" }).DisplayTitle == "6200 · Support", "Existing friendly prefixes are preserved");
+        check((catalogueTile with { Title = "SIP/0004756200" }).DisplayTitle == "6200", "Technical fallback label shows only the friendly number");
+        check((catalogueTile with { Keys = ["^PJSIP/0042", "^PJSIP/0f8fad5bd9cb469fa16570867728950e"] }).DisplayTitle == "0042 · Support",
+            "PJSIP catalogue preserves leading zeros");
+        check((catalogueTile with { Keys = ["^PJSIP/0f8fad5bd9cb469fa16570867728950e"] }).DisplayTitle == "Support",
+            "GUID aliases do not invent a friendly number");
+        check((catalogueTile with { Keys = ["^SIP/00047562.*"] }).DisplayTitle == "Support", "Regex rules do not invent a friendly number");
+        check((catalogueTile with { Kind = EventsPanelCardKind.TRUNK }).DisplayTitle == "Support", "Other resource titles do not change");
     }
 }
