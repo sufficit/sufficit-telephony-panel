@@ -96,7 +96,11 @@ else
         else
         {
             @if (!Context.HasValue) { <details class="section-help"><summary>@Text["How to read this list"]</summary><p>@Text["Resources found in the central stream, including those not configured as portal cards. Extension and trunk endpoints appear together because events do not identify their classification. Absence from this list does not prove an extension is offline."]</p></details> }
-            @if (Tab == "queues" && QueueLoading) { <div class="operation-empty" role="status">@Text["Loading queues…"]</div> }
+            @if (Tab == "queues" && QueueLoading)
+            {
+                <p class="sr-only" role="status">@Text["Loading queues…"]</p>
+                <div class="operation-empty" aria-busy="true"><SUISkeletonLoader Type="SUISkeletonType.Table" aria-hidden="true" /></div>
+            }
             else if (Tab == "queues" && VisibleCards.Length == 0 && QueueCoverageIncomplete) { <div class="operation-empty">@Text["Queue data unavailable."]</div> }
             else if (VisibleCards.Length == 0) { <div class="operation-empty">@Text["No authorized resource matches the filters. Extension, trunk and queue configurations are maintained in the portal."]</div> }
             else

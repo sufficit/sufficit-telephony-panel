@@ -42,7 +42,7 @@
                         else { <text>@(QueueCoverageIncomplete ? "—" : BoardTotals.Waiting(queues).ToString("N0", Text.Culture)) / @BoardTotals.ObservedQueues(queues).ToString("N0", Text.Culture)</text> }
                     </span>
                 </header>
-                @if (QueueLoading) { <p class="board-empty" role="status">@Text["Loading queues…"]</p> }
+                @if (QueueLoading) { <p class="sr-only" role="status">@Text["Loading queues…"]</p> }
                 <div class="board-queues" aria-busy="@(QueueLoading ? "true" : null)">
                     @if (QueueLoading) { <SUISkeletonLoader Type="SUISkeletonType.Table" aria-hidden="true" /> }
                     else { @foreach (var tile in queues.Take(40)) { @TileButton(tile) } }
@@ -109,8 +109,8 @@
     private OperatorTile[] Peers => Tiles.Where(t => t.Kind == EventsPanelCardKind.PEER).ToArray();
     private OperatorTile[] Trunks => Tiles.Where(t => t.Kind == EventsPanelCardKind.TRUNK).ToArray();
     private OperatorTile[] Queues => QueueCardOrder.Sort(Tiles.Where(t => t.Kind == EventsPanelCardKind.QUEUE), SortQueuesByUtilization);
-    private string QueueTotalsLabel => Text[QueueLoading ? "Loading queues…"
-        : QueueCoverageIncomplete ? "Waiting total unavailable: some queue sources have no current data."
+    private string? QueueTotalsLabel => QueueLoading ? null : Text[QueueCoverageIncomplete
+        ? "Waiting total unavailable: some queue sources have no current data."
         : "Calls waiting / distinct queues with current data"];
     private int Pages => Math.Max(1, (Peers.Length + Size - 1) / Size);
     private string FlowStatus(OperatorTile tile)
