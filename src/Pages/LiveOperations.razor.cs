@@ -314,8 +314,9 @@ public partial class LiveOperations
         var version = ++selectionVersion;
         inventoryTiles = null; ConfirmClearInventory = false; InventoryMessage = null; InventoryError = null;
         DeniedContext = null;
-        Busy = true; Error = null; Failure = null; SupervisorFailure = null; QueueSamples = []; QueueError = null; InboundError = null; SearchError = null; Pending = null; HangupPending = null; ActionMessage = null; Rows = []; Cards = []; PortalCards = []; Supervisor = null; Clients = []; Searched = false;
+        Busy = true; Error = null; Failure = null; SupervisorFailure = null; QueueSamples = []; QueueError = null; InboundError = null; ObservationError = null; SearchError = null; Pending = null; HangupPending = null; ActionMessage = null; Rows = []; Cards = []; PortalCards = []; Supervisor = null; Clients = []; Searched = false;
         Context = id; ClientName = title; SelectedTileId = null; BoardAction = null;
+        Observation = new(); Connection = null;
         if (writeUrl) WriteUrl();
         if (!id.HasValue && Tab == "trunks") Tab = "extensions";
         try
@@ -337,11 +338,11 @@ public partial class LiveOperations
             if (version != selectionVersion) return;
             PortalCards = cards; Cards = cards;
             AuthorizationChecked = DateTimeOffset.UtcNow;
-            var connection = await Access.Connection(lifetime.Token);
-            if (version != selectionVersion) return;
-            Connection = connection;
-            await connection.Connect(lifetime.Token);
-            if (version != selectionVersion) return;
+            if (id is { } selected)
+            {
+                Observation = AuthorizedObservation.ForCustomer(cards, [], Permissions, selected);
+                StateHasChanged();
+            }
             try
             {
                 var supervisor = Permissions.Manager || Permissions.MonitorContexts.Count > 0 ? await Access.Supervisor(lifetime.Token) : null;
@@ -350,7 +351,7 @@ public partial class LiveOperations
             }
             catch (Exception e) when (e is not OperationCanceledException)
             { SupervisorFailure = Diagnostics.Report(e, "supervisor-extension-read"); }
-            if (version == selectionVersion) await ReadRows();
+            if (version == selectionVersion) await RefreshObservation(version);
         }
         catch (Exception e)
         {
@@ -379,9 +380,6 @@ public partial class LiveOperations
                 try
                 {
                     var context = Context;
-                    var connection = await Access.Connection(lifetime.Token);
-                    if (version != selectionVersion) return;
-                    Connection = connection;
                     if (context.HasValue && DateTimeOffset.UtcNow - AuthorizationChecked > TimeSpan.FromSeconds(60))
                     {
                         var cards = await Access.Cards(context, lifetime.Token);
@@ -389,7 +387,7 @@ public partial class LiveOperations
                         PortalCards = cards; Cards = cards;
                         AuthorizationChecked = DateTimeOffset.UtcNow;
                     }
-                    await ReadRows();
+                    await RefreshObservation(version);
                     await ReadBoardConfiguration();
                 }
                 catch (Exception e) { if (version == selectionVersion) { ClearAuthorizedState(); Failure = Diagnostics.Report(e, "live-observation"); Error = ErrorText(e); } }
@@ -397,24 +395,6 @@ public partial class LiveOperations
             });
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-    }
-    private async Task ReadRows()
-    {
-        var version = selectionVersion;
-        var selectedContext = Context;
-        var samples = await QueueAccess.Read(selectedContext, lifetime.Token);
-        if (version != selectionVersion) return;
-        QueueSamples = samples;
-        QueueError = !QueueAccess.Configured ? Text["QUEUE monitoring is not configured on this panel."]
-            : samples.Any(s => QueueSourceHealth.Problem(s, DateTimeOffset.UtcNow) is not null)
-                ? Text["Some QUEUE sources are unavailable. Queue activity is shown only with current controller data."] : null;
-        Permissions = await Access.Permissions(lifetime.Token);
-        Observation = await Access.Observation(selectedContext, PortalCards, lifetime.Token);
-        InboundError = Access.InboundUnavailable ? Text["Some call sources are unavailable. Call totals may be incomplete."] : null;
-        Observation.AddQueue(QueueBoardProjection.Create(samples, Observation.Rows, selectedContext, DateTimeOffset.UtcNow));
-        Cards = Observation.Cards;
-        Rows = Observation.Rows;
-        await RefreshInventory();
     }
     /// <summary>Opens the Hermes chat with what support needs to unblock supervision of this channel.</summary>
     private Task OpenSupport((ObservedResource Channel, string Reason) blocked) => OpenSupport(
@@ -450,7 +430,7 @@ public partial class LiveOperations
     private Guid TargetContext(ObservedResource row) => Context ?? (Guid.TryParse(row.Account, out var id) ? id : Guid.Empty);
     private void ClearAuthorizedState()
     {
-        inventoryTiles = null; Rows = []; Cards = []; PortalCards = []; Observation = new(); QueueSamples = []; InboundError = null;
+        inventoryTiles = null; Rows = []; Cards = []; PortalCards = []; Observation = new(); QueueSamples = []; InboundError = null; ObservationError = null;
         Pending = null; HangupPending = null; BoardAction = null; SelectedTileId = null; Connection = null; Supervisor = null;
         Permissions = CurrentAuthorization.None; BoardConfiguration = new(); SettingsOpened = false;
     }

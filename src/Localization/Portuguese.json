@@ -101,6 +101,7 @@
   "Unregistered in event": "Não registrado no evento",
   "Reachable in test": "Alcançável no teste",
   "Registered in event": "Registrado no evento",
+  "Live status unavailable. Showing the customer's configured resources.": "Estado ao vivo indisponível. Exibindo os recursos cadastrados para o cliente.",
   "No reachability information": "Sem informação de alcance",
   "{0} observed channels": "{0} canais observados",
   "Your session has no manager access. Sign in again.": "Sua sessão não tem acesso de gerente. Entre novamente.",

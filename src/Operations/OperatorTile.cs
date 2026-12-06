@@ -118,9 +118,24 @@ public sealed record OperatorTile(string Id, string Title, string Node, EventsPa
     /// <summary>Voice nodes where this device was observed (the tile node is the most relevant of them).</summary>
     public string[] Nodes { get; init; } = [];
     public bool SeenOn(string node) => Node == node || Nodes.Contains(node);
-    /// <summary>Short device and node line for extension tiles: "WebRTC · eveo-voip" (+N when seen on more nodes).</summary>
+    /// <summary>Observed device and node, or the configured numeric identity when there is no observation.</summary>
     public string Where => (Device switch { ExtensionPresenceState.WebRtc => "WebRTC · ", ExtensionPresenceState.Pjsip => "PJSIP · ",
-        ExtensionPresenceState.Sip => "SIP · ", "iax2" => "IAX2 · ", _ => "" }) + Node + (Nodes.Length > 1 ? $" +{Nodes.Length - 1}" : "");
+        ExtensionPresenceState.Sip => "SIP · ", "iax2" => "IAX2 · ", _ => CatalogueLocation }) + Node + (Nodes.Length > 1 ? $" +{Nodes.Length - 1}" : "");
+    private string CatalogueLocation
+    {
+        get
+        {
+            if (Kind != EventsPanelCardKind.PEER || Rows.Length != 0) return "";
+            foreach (var key in Keys)
+            {
+                if (!(key.StartsWith("^SIP/", StringComparison.Ordinal) || key.StartsWith("^PJSIP/", StringComparison.Ordinal))) continue;
+                var identity = key.TrimEnd('$');
+                var digits = identity[(identity.IndexOf('/') + 1)..];
+                if (digits.Length is > 0 and <= 20 && digits.All(char.IsAsciiDigit)) return identity[1..] + " · ";
+            }
+            return "";
+        }
+    }
     private const string DevicePrefix = "device:";
 
     /// <summary>Device of an extension row: presence by its key, everything else by its endpoint key or channel.</summary>

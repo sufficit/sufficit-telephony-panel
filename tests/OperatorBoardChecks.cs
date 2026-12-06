@@ -60,5 +60,10 @@ internal static class OperatorBoardChecks
             "Each PJSIP device type of an extension keeps its own tile");
         check(tiles.All(t => t.Kind == EventsPanelCardKind.PEER), "No trunk classification inferred from channel name");
         check(OperatorTile.Create([card], new Dictionary<EventsPanelCardInfo, List<ObservedResource>>()).Single().Rows.Length == 0, "Configured resource without events remains visible and unknown");
+        var catalogue = new EventsPanelCardInfo { Label = "Support", Kind = EventsPanelCardKind.PEER,
+            Channels = ["^SIP/0004756200", "^PJSIP/0f8fad5bd9cb469fa16570867728950e"] };
+        var catalogueTile = OperatorTile.Create([catalogue], new Dictionary<EventsPanelCardInfo, List<ObservedResource>>()).Single();
+        check(catalogueTile.Where.Contains("SIP/0004756200") && catalogueTile.Status.Tone == "unknown",
+            "Catalogue shows the dialable SIP identity even without a live observation");
     }
 }
