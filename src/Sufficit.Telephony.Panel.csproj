@@ -16,7 +16,7 @@
     <Content Remove="appsettings.*.json" />
     <None Include="appsettings.*.json" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.11" />
-    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.11" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.15" />
     <ProjectReference Include="../../sufficit-blazor-ui/src/Sufficit.Blazor.UI.csproj" />
     <ProjectReference Include="../../sufficit-telephony-panel-core/src/Sufficit.Telephony.Panel.Core.csproj" />
     <Compile Include="../../sufficit-base/src/Telephony/Monitor/TelephonyMonitorActionRequest.cs" Link="Contracts/TelephonyMonitorActionRequest.cs" />
