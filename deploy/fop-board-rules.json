@@ -70,6 +70,7 @@
         "SIP/in-tip-03",
         "SIP/in-tip-04",
         "PJSIP/xep-65f535a8a9b345d6816363ce4266e668",
+        "PJSIP/xep-8f528b18e42ef111aa58f26e44c3a574",
         "SIP/out-tipbrasil"
       ]
     },
@@ -126,6 +127,7 @@
         "SIP/ext-flux-02",
         "SIP/ext-flux-03",
         "SIP/ext-flux-04",
+        "PJSIP/xep-cd2e8582c6f1f111a256f26e44c3a574",
         "PJSIP/xep-74518b18e42ef111aa58f26e44c3a574",
         "PJSIP/xep-ac518b18e42ef111aa58f26e44c3a574",
         "PJSIP/xep-e6518b18e42ef111aa58f26e44c3a574",

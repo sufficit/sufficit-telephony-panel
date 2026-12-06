@@ -8,7 +8,7 @@ internal static class FopRulesChecks
     {
         var catalog = JsonSerializer.Deserialize<BoardConfiguration>(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fop-board-rules.json")), new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
         catalog.Validate();
-        check(catalog.Rules.Length == 14 && catalog.Rules.Sum(r => r.Patterns.Length) == 141, "FOP trunk catalog after the GTGI PJSIP cutover");
+        check(catalog.Rules.Length == 14 && catalog.Rules.Sum(r => r.Patterns.Length) == 143, "FOP trunk catalog includes the migrated PJSIP channels");
         check(catalog.Rules.Single(r => r.Label == "INBOUND").Patterns.Length == 45, "Inbound is not truncated at old 32 limit");
         check(catalog.Rules.All(r => r.Kind == "trunk" && r.Node == "" && r.Enabled), "All source trunk groups enabled on every node");
         string? Match(string key) => catalog.Rules.FirstOrDefault(r => BoardRuleEngine.Matches(r, key, "google-voip"))?.Label;
@@ -16,6 +16,8 @@ internal static class FopRulesChecks
         check(Match("SIP/outdtr01") == "DATORA", "Outbound trunk of a carrier shares the carrier card");
         check(Match("PJSIP/xep-d64e8b18e42ef111aa58f26e44c3a574") == "DATORA", "PJSIP interconnection of the carrier shares the card");
         check(Match("PJSIP/xep-65f535a8a9b345d6816363ce4266e668") == "TIP", "TIP PJSIP ingress uses the existing carrier card");
+        check(Match(BoardRuleEngine.EndpointKey("PJSIP/xep-8f528b18e42ef111aa58f26e44c3a574-0000e2a9", true)) == "TIP", "TIP PJSIP egress channels use the carrier card");
+        check(Match(BoardRuleEngine.EndpointKey("PJSIP/xep-cd2e8582c6f1f111a256f26e44c3a574-0000e2a9", true)) == "FLUX", "Flux PJSIP ingress channels use the carrier card");
         check(Match("PJSIP/xep-83e3c803cef1f111a256f26e44c3a574") == "GTGI" && Match("PJSIP/xep-88a0610acbf1f111a256f26e44c3a574") == "GTGI", "Both GTGI PJSIP ingress endpoints share the carrier card");
         check(Match("SIP/out-flux") == "FLUX" && Match("SIP/out-tipbrasil") == "TIP", "Carrier outbound trunks leave the generic outbound card");
         check(Match("SIP/out-eai") == "OUTBOUND", "Outbound-only carriers stay in OUTBOUND");
