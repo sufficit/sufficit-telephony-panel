@@ -19,6 +19,13 @@ static class EndpointRegistrationChecks
         check(row.Node == "google-voip" && row.Account == context.ToString("N"), "Registration carries proven tenant and telemetry node");
         check(row.Peer?.Registration == "registered" && row.Peer.Reachability == "unknown" && row.Peer.Device == "unknown", "Registration does not fabricate qualify or free state");
         check(OperatorTile.Describe([row]).Tone == "online", "Idle PJSIP registration appears registered");
+        var legacy = row with { Id = "legacy-sip", Key = "SIP/0004756200", Account = null,
+            Peer = new PeerEvidence { Registration = "registered", Reachability = "online" } };
+        var dual = AuthorizedObservation.Create(cards, [legacy, row], context);
+        var tiles = OperatorTile.Create(dual.Cards, dual.ByCard);
+        check(tiles.Select(tile => tile.Device).Order().SequenceEqual(["pjsip", "sip"])
+            && tiles.All(tile => tile.Status.Tone == "online" && tile.Peer?.Registration == "registered"),
+            "One extension with active SIP and PJSIP contacts shows both technologies independently");
         check(registration.Current(now) && !registration.Current(now.AddSeconds(16)), "Registration snapshot freshness bounded independently of expiry");
         check(!(registration with { ExpiresAt = now }).Current(now), "Expired contact is not current");
         check(!(registration with { ObservedAt = now.AddMinutes(1) }).Current(now), "Future observation rejected");
