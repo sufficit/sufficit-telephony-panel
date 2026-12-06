@@ -45,7 +45,7 @@ else
     <div class="operations-scope">
         @if (Overflow || Observation.Limited) { <SUIAlert ToneValue="SUITone.Warning">@Text["Observation limit reached. Some resources may be missing. Reduce this customer's configured resource set or reconnect to start a new window."]</SUIAlert> }
         <nav class="live-tabs" aria-label="@Text["Resource type"]">
-            @foreach (var tab in Tabs.Where(t => (Context.HasValue || t.Key != "trunks") && t.Key is not ("settings" or "board"))) { <button type="button" class="@(Tab == tab.Key ? "active" : "")" aria-pressed="@(Tab == tab.Key)" @onclick="() => SetTab(tab.Key)">@(tab.Key == "extensions" && !Context.HasValue ? Text["Extensions and endpoints"] : tab.Label) <span>@Count(tab.Key)</span></button> }
+            @foreach (var tab in Tabs.Where(t => (Context.HasValue || t.Key != "trunks") && t.Key is not ("settings" or "board"))) { <button type="button" class="@(Tab == tab.Key ? "active" : "")" aria-pressed="@(Tab == tab.Key)" @onclick="() => SetTab(tab.Key)">@(tab.Key == "extensions" && !Context.HasValue ? Text["Extensions and endpoints"] : tab.Label) <span>@(tab.Key == "queues" && (QueueLoading || QueueCoverageIncomplete) ? "—" : Count(tab.Key).ToString(Text.Culture))</span></button> }
         </nav>
         @if (Tab is not ("board" or "settings")) { @BoardFilters }
         @if (BoardError is not null) { <SUIAlert ToneValue="SUITone.Warning">@Text.Observed(BoardError)<ErrorDetails Diagnostic="BoardFailure" /></SUIAlert> }
@@ -96,7 +96,9 @@ else
         else
         {
             @if (!Context.HasValue) { <details class="section-help"><summary>@Text["How to read this list"]</summary><p>@Text["Resources found in the central stream, including those not configured as portal cards. Extension and trunk endpoints appear together because events do not identify their classification. Absence from this list does not prove an extension is offline."]</p></details> }
-            @if (VisibleCards.Length == 0) { <div class="operation-empty">@Text["No authorized resource matches the filters. Extension, trunk and queue configurations are maintained in the portal."]</div> }
+            @if (Tab == "queues" && QueueLoading) { <div class="operation-empty" role="status">@Text["Loading queues…"]</div> }
+            else if (Tab == "queues" && VisibleCards.Length == 0 && QueueCoverageIncomplete) { <div class="operation-empty">@Text["Queue data unavailable."]</div> }
+            else if (VisibleCards.Length == 0) { <div class="operation-empty">@Text["No authorized resource matches the filters. Extension, trunk and queue configurations are maintained in the portal."]</div> }
             else
             {
                 <div class="resource-list">
@@ -205,7 +207,7 @@ else
     [CascadingParameter(Name = "PanelLanguage")] public string Language { get; set; } = "en";
     private RenderFragment BoardContent => @<div class="board-focus" id="board-focus">
             @DedicatedOptions
-            <OperatorBoard CanEndChannels="Permissions.Manager" SortQueuesByUtilization="@(Permissions.Manager && !Context.HasValue)" QueueCoverageIncomplete="@(QueueError is not null || DemoQueueCoverageIncomplete)" Compact="true" HeaderTools="FilterTrigger" Tiles="VisibleTiles" Central="@(!Context.HasValue && !Demo)" Selected="SelectedTileId" Select="SelectTile" Supervise="PrepareBoardSupervision" CanSupervise="CanSuperviseTile" CanContinuous="CanSuperviseContinuously" Page="Page" PageChanged="SetBoardPage" />
+            <OperatorBoard CanEndChannels="Permissions.Manager" SortQueuesByUtilization="@(Permissions.Manager && !Context.HasValue)" QueueLoading="QueueLoading" QueueCoverageIncomplete="QueueCoverageIncomplete" Compact="true" HeaderTools="FilterTrigger" Tiles="VisibleTiles" Central="@(!Context.HasValue && !Demo)" Selected="SelectedTileId" Select="SelectTile" Supervise="PrepareBoardSupervision" CanSupervise="CanSuperviseTile" CanContinuous="CanSuperviseContinuously" Page="Page" PageChanged="SetBoardPage" />
             @if (BoardAction is { } action)
             {
                 <BoardSupervisionDialog @key="action" Request="action" Context="Context" Connected="Connected" Demo="Demo" DemoEndpointResolution="DemoEndpointResolution" Supervisor="Supervisor" SupervisorFailure="SupervisorFailure" Manager="Permissions.Manager" Closed="() => BoardAction = null" Support="@(Support.Enabled ? EventCallback.Factory.Create(this, () => OpenBoardSupport(action.Tile)) : default)" />

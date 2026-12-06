@@ -217,9 +217,7 @@ public partial class LiveOperations
     private EventsPanelCardInfo[] Cards = [];
     private EventsPanelCardInfo[] PortalCards = [];
     private bool DiagnosticPreview => Demo && Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query).ContainsKey("diagnosticpreview");
-    private string? QueueError;
     private string? InboundError;
-    private QueueBoardSample[] QueueSamples = [];
     private PanelDiagnostic? Failure, SearchFailure, ActionFailure, BoardFailure, InventoryFailure, SupervisorFailure;
     private static string PhaseLabel(string phase) => LiveFormat.PhaseLabel(phase);
     private ObservedResource[] rows = [];
@@ -314,11 +312,13 @@ public partial class LiveOperations
         var version = ++selectionVersion;
         inventoryTiles = null; ConfirmClearInventory = false; InventoryMessage = null; InventoryError = null;
         DeniedContext = null;
+        QueueLoading = true;
         Busy = true; Error = null; Failure = null; SupervisorFailure = null; QueueSamples = []; QueueError = null; InboundError = null; ObservationError = null; SearchError = null; Pending = null; HangupPending = null; ActionMessage = null; Rows = []; Cards = []; PortalCards = []; Supervisor = null; Clients = []; Searched = false;
         Context = id; ClientName = title; SelectedTileId = null; BoardAction = null;
         Observation = new(); Connection = null;
         if (writeUrl) WriteUrl();
         if (!id.HasValue && Tab == "trunks") Tab = "extensions";
+        StateHasChanged();
         try
         {
             if (Demo)
@@ -364,7 +364,7 @@ public partial class LiveOperations
                 { DeniedContext = requested; DeniedGrants = granted; }
             }
         }
-        finally { if (version == selectionVersion) Busy = false; }
+        finally { if (version == selectionVersion) Busy = QueueLoading = false; }
     }
     private Task Reload() => SelectClient(Context, ClientName);
     private Task ClearCompany() { SearchText = ""; return SelectClient(null, Text["Entire exchange"]); }

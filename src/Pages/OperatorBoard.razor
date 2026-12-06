@@ -34,10 +34,24 @@
                  aria-valuemin="15" aria-valuemax="85" aria-valuenow="35" data-board-split="rows"
                  title="@Text["Drag or use arrow keys to resize. Double-click or press Enter to reset."]"></div>
             <section id="board-queue-region" class="board-section" aria-labelledby="board-queues">
-                <header class="board-section-heading"><h3 id="board-queues">@Text["Call queues"]</h3><span class="board-totals" title="@(QueueCoverageIncomplete ? Text["Waiting total unavailable: some queue sources have no current data."] : Text["Calls waiting / distinct queues with current data"])">@(QueueCoverageIncomplete ? "—" : BoardTotals.Waiting(Queues).ToString("N0", Text.Culture)) / @BoardTotals.ObservedQueues(Queues).ToString("N0", Text.Culture)</span></header>
-                <div class="board-queues">@foreach (var tile in Queues.Take(40)) { @TileButton(tile) }</div>
-                @if (Queues.Length == 0) { <p class="board-empty">@Text["No queues observed or remembered with these filters."]</p> }
-                @if (Queues.Length > 40) { <p class="board-empty">@Text.Format("Showing 40 of {0} queues. Refine the filters.", Queues.Length)</p> }
+                @{ var queues = QueueLoading ? [] : Queues; }
+                <header class="board-section-heading">
+                    <h3 id="board-queues">@Text["Call queues"]</h3>
+                    <span class="board-totals" title="@QueueTotalsLabel">
+                        @if (QueueLoading || (QueueCoverageIncomplete && queues.Length == 0)) { <text>—</text> }
+                        else { <text>@(QueueCoverageIncomplete ? "—" : BoardTotals.Waiting(queues).ToString("N0", Text.Culture)) / @BoardTotals.ObservedQueues(queues).ToString("N0", Text.Culture)</text> }
+                    </span>
+                </header>
+                @if (QueueLoading) { <p class="board-empty" role="status">@Text["Loading queues…"]</p> }
+                <div class="board-queues" aria-busy="@(QueueLoading ? "true" : null)">
+                    @if (QueueLoading) { <SUISkeletonLoader Type="SUISkeletonType.Table" aria-hidden="true" /> }
+                    else { @foreach (var tile in queues.Take(40)) { @TileButton(tile) } }
+                </div>
+                @if (!QueueLoading && queues.Length == 0)
+                {
+                    <p class="board-empty">@Text[QueueCoverageIncomplete ? "Queue data unavailable." : "No queues observed or remembered with these filters."]</p>
+                }
+                @if (queues.Length > 40) { <p class="board-empty">@Text.Format("Showing 40 of {0} queues. Refine the filters.", queues.Length)</p> }
             </section>
         </aside>
     </div>
@@ -79,6 +93,7 @@
     { if (e.Key == "ContextMenu" || (e.ShiftKey && e.Key == "F10")) { MenuTile = tile; MenuX = MenuY = 0; } }
     [CascadingParameter(Name = "PanelLanguage")] public string Language { get; set; } = "en";
     [Parameter] public OperatorTile[] Tiles { get; set; } = [];
+    [Parameter] public bool QueueLoading { get; set; }
     [Parameter] public bool QueueCoverageIncomplete { get; set; }
     [Parameter] public bool SortQueuesByUtilization { get; set; }
     [Parameter] public bool CanEndChannels {get;set;}
@@ -94,6 +109,9 @@
     private OperatorTile[] Peers => Tiles.Where(t => t.Kind == EventsPanelCardKind.PEER).ToArray();
     private OperatorTile[] Trunks => Tiles.Where(t => t.Kind == EventsPanelCardKind.TRUNK).ToArray();
     private OperatorTile[] Queues => QueueCardOrder.Sort(Tiles.Where(t => t.Kind == EventsPanelCardKind.QUEUE), SortQueuesByUtilization);
+    private string QueueTotalsLabel => Text[QueueLoading ? "Loading queues…"
+        : QueueCoverageIncomplete ? "Waiting total unavailable: some queue sources have no current data."
+        : "Calls waiting / distinct queues with current data"];
     private int Pages => Math.Max(1, (Peers.Length + Size - 1) / Size);
     private string FlowStatus(OperatorTile tile)
     {

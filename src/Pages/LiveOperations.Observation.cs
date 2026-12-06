@@ -5,6 +5,11 @@ namespace Sufficit.Telephony.Panel.Pages;
 public partial class LiveOperations
 {
     private string? ObservationError;
+    private string? QueueError;
+    private QueueBoardSample[] QueueSamples = [];
+    private bool QueueLoading = true;
+    private bool QueueCoverageIncomplete => QueueError is not null || ObservationError is not null
+        || Error is not null || DemoQueueCoverageIncomplete;
 
     private async Task RefreshObservation(int version)
     {

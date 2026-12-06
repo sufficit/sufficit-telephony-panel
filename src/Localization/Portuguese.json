@@ -349,6 +349,8 @@
   "No extension or endpoint matches the filters.": "Nenhum ramal ou endpoint corresponde aos filtros.",
   "No trunk matches the filters. Use Configure board to classify and group trunk identifiers.": "Nenhum tronco corresponde aos filtros. Use Configurar mesa para classificar e agrupar identificadores como troncos.",
   "No queues observed or remembered with these filters.": "Nenhuma fila observada ou lembrada com estes filtros.",
+  "Loading queues…": "Carregando filas…",
+  "Queue data unavailable.": "Dados das filas indisponíveis.",
   "Board trunks and filters": "Troncos e filtros da mesa",
   "Rules shared between managers. They organize the board without changing Asterisk, other tabs or permissions.": "Regras compartilhadas entre gerentes. Organizam a mesa; não alteram o Asterisk, as outras abas ou as permissões.",
   "Save configuration": "Salvar configuração",

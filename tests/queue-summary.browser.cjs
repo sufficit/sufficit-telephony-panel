@@ -9,8 +9,23 @@ const fs = require('node:fs');
   const errors=[]; page.on('pageerror',e=>errors.push(e.message));
   const base='http://127.0.0.1:5169/board?preview=true&acdpreview=waiting';
   const region=page.locator('#board-queue-region');
+  await page.addInitScript(() => {
+   const states = window.queueStartupStates = [];
+   new MutationObserver(() => {
+    const region = document.getElementById('board-queue-region');
+    if (!region || region.querySelector('.board-tile')) return;
+    const state = { busy: region.querySelector('.board-queues')?.getAttribute('aria-busy'), total: region.querySelector('.board-totals')?.textContent.trim(),
+     status: region.querySelector('[role="status"]')?.textContent.trim(), empty: Boolean(region.querySelector('.board-empty:not([role])')) };
+    if (JSON.stringify(states.at(-1)) !== JSON.stringify(state)) states.push(state);
+   }).observe(document, { childList: true, subtree: true, attributes: true, characterData: true });
+  });
   await page.goto(base+'&queuesummarypreview=partial');
   await region.locator('.board-tile').first().waitFor();
+  const startup = await page.evaluate(() => window.queueStartupStates);
+  assert(startup.length > 0, 'queue section renders before the first result');
+  assert(startup.every(state => state.busy === 'true' && state.total === '—' && state.status === 'Carregando filas…' && !state.empty),
+   `Queue startup displayed a result before loading completed: ${JSON.stringify(startup)}`);
+  assert.equal(await region.locator('.board-queues').getAttribute('aria-busy'), null);
   assert.equal((await region.locator('.board-totals').innerText()).trim(),'— / 2');
   assert.doesNotMatch(await region.innerText(), /Filas sem estado atual|Total em espera indisponível/);
   assert.match(await region.locator('.board-totals').getAttribute('title'), /Total em espera indisponível/);
@@ -52,6 +67,12 @@ const fs = require('node:fs');
   await page.goto(base); await region.locator('.board-tile').first().waitFor();
   assert.match(await region.locator('.board-totals').innerText(),/^\d+ \/ 2$/);
   assert.equal(await region.getByRole('status').count(),0);
+  await page.goto(base+'&q=no-matching-queue-fixture');
+  await region.getByText('Nenhuma fila observada ou lembrada com estes filtros.').waitFor();
+  assert.equal((await region.locator('.board-totals').innerText()).trim(),'0 / 0');
+  await page.goto(base+'&queuesummarypreview=partial&q=no-matching-queue-fixture');
+  await region.getByText('Dados das filas indisponíveis.').waitFor();
+  assert.equal((await region.locator('.board-totals').innerText()).trim(),'—');
   assert.deepEqual(errors,[]);
   console.log('PASS queue summary: partial coverage, distinct native replicas, retained history, current-first order, complete coverage and mobile overflow');
  } finally {await browser.close();}
