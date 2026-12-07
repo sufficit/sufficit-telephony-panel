@@ -182,6 +182,7 @@
         "SIP/in-nvoip",
         "SIP/in-nwi",
         "SIP/in-pantanal",
+        "PJSIP/xep-6cebf034daf1f111a256f26e44c3a574",
         "SIP/in-redtelecom",
         "SIP/in-reverhost",
         "SIP/in-reverhost-01",
