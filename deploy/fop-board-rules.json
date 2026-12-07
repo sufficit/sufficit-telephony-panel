@@ -189,6 +189,7 @@
         "SIP/in-reverhost",
         "SIP/in-reverhost-01",
         "SIP/in-reverhost-02",
+        "PJSIP/xep-079fcff3def1f111a256f26e44c3a574",
         "SIP/in-reverhost-alternate",
         "SIP/in-skype",
         "SIP/in-skype-1",
