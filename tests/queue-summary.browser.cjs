@@ -40,9 +40,9 @@ const fs = require('node:fs');
     state.status === 'Carregando filas…' && state.statusWidth === 1 && state.placeholder && !state.empty),
    `Queue startup displayed a result before loading completed: ${JSON.stringify(startup)}`);
   assert.equal(await region.locator('.board-queues').getAttribute('aria-busy'), null);
-  assert.equal((await region.locator('.board-totals').innerText()).trim(),'— / 2');
-  assert.doesNotMatch(await region.innerText(), /Filas sem estado atual|Total em espera indisponível/);
-  assert.match(await region.locator('.board-totals').getAttribute('title'), /Total em espera indisponível/);
+  assert.match((await region.locator('.board-totals').innerText()).trim(),/^≥ \d+ \/ 2$/);
+  assert.doesNotMatch(await region.innerText(), /Filas sem estado atual|Total parcial em espera/);
+  assert.match(await region.locator('.board-totals').getAttribute('title'), /Total parcial em espera/);
   assert.match(await region.locator('.board-tile').first().innerText(), /Homologação Sufficit/);
   assert.equal(await region.locator('.board-tile').count(),3);
   assert.match(await region.locator('.board-tile').last().innerText(),/0000006500/);

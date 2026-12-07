@@ -219,8 +219,10 @@ nome e identidade. A visão por empresa mantém atividade/estado atual/nome.
 Avisos explicativos e contagem histórica não ocupam o corpo do card.
 
 Se alguma fonte estiver indisponível, desatualizada ou sem cobertura, o total
-em espera aparece como `—`; o motivo fica no tooltip do total e no diagnóstico
-das opções/alertas externos. Zero só aparece com cobertura completa das fontes configuradas. O histórico permanece disponível nos filtros
+em espera aparece como mínimo parcial (`≥ N`), somando só as filas com dados
+atuais; o motivo fica no tooltip do total e no diagnóstico das opções/alertas
+externos. Sem nenhuma fila atual, aparece `—`. Zero sem `≥` só aparece com
+cobertura completa das fontes configuradas. O histórico permanece disponível nos filtros
 e detalhes; a mudança não remove filas nem modifica os controladores.
 
 ## Cartão único por fila

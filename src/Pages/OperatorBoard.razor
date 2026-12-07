@@ -39,7 +39,7 @@
                     <h3 id="board-queues">@Text["Call queues"]</h3>
                     <span class="board-totals" title="@QueueTotalsLabel">
                         @if (QueueLoading || (QueueCoverageIncomplete && queues.Length == 0)) { <text>—</text> }
-                        else { <text>@(QueueCoverageIncomplete ? "—" : BoardTotals.Waiting(queues).ToString("N0", Text.Culture)) / @BoardTotals.ObservedQueues(queues).ToString("N0", Text.Culture)</text> }
+                        else { <text>@(QueueCoverageIncomplete ? "≥ " : "")@BoardTotals.Waiting(queues).ToString("N0", Text.Culture) / @BoardTotals.ObservedQueues(queues).ToString("N0", Text.Culture)</text> }
                     </span>
                 </header>
                 @if (QueueLoading) { <p class="sr-only" role="status">@Text["Loading queues…"]</p> }
@@ -116,7 +116,7 @@
     private OperatorTile[] Trunks => Tiles.Where(t => t.Kind == EventsPanelCardKind.TRUNK).ToArray();
     private OperatorTile[] Queues => QueueCardOrder.Sort(Tiles.Where(t => t.Kind == EventsPanelCardKind.QUEUE), SortQueuesByUtilization);
     private string? QueueTotalsLabel => QueueLoading ? null : Text[QueueCoverageIncomplete
-        ? "Waiting total unavailable: some queue sources have no current data."
+        ? "Partial waiting total: some queue sources have no current data, so at least this many calls are waiting."
         : "Calls waiting / distinct queues with current data"];
     private int Pages => Math.Max(1, (Peers.Length + Size - 1) / Size);
     private string FlowStatus(OperatorTile tile)
