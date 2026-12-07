@@ -110,6 +110,7 @@
       "enabled": true,
       "patterns": [
         "SIP/in-directcall-a",
+        "PJSIP/xep-343339c3dcf1f111a256f26e44c3a574",
         "SIP/in-directcall-b",
         "SIP/in-directcall-c",
         "SIP/in-directcall-d",
