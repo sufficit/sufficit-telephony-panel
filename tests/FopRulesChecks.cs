@@ -8,8 +8,8 @@ internal static class FopRulesChecks
     {
         var catalog = JsonSerializer.Deserialize<BoardConfiguration>(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fop-board-rules.json")), new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
         catalog.Validate();
-        check(catalog.Rules.Length == 14 && catalog.Rules.Sum(r => r.Patterns.Length) == 145, "FOP trunk catalog includes the migrated PJSIP channels");
-        check(catalog.Rules.Single(r => r.Label == "INBOUND").Patterns.Length == 46, "Inbound is not truncated at old 32 limit");
+        check(catalog.Rules.Length == 14 && catalog.Rules.Sum(r => r.Patterns.Length) == 146, "FOP trunk catalog includes the migrated PJSIP channels");
+        check(catalog.Rules.Single(r => r.Label == "INBOUND").Patterns.Length == 47, "Inbound is not truncated at old 32 limit");
         check(catalog.Rules.All(r => r.Kind == "trunk" && r.Node == "" && r.Enabled), "All source trunk groups enabled on every node");
         string? Match(string key) => catalog.Rules.FirstOrDefault(r => BoardRuleEngine.Matches(r, key, "google-voip"))?.Label;
         check(Match("SIP/in-dtr-67") == "DATORA", "Specific incoming group wins over fallback");
@@ -24,6 +24,7 @@ internal static class FopRulesChecks
         check(Match("SIP/out-eai") == "OUTBOUND", "Outbound-only carriers stay in OUTBOUND");
         check(Match("SIP/in-new-provider") == "INBOUND", "Inbound stem made explicit");
         check(Match(BoardRuleEngine.EndpointKey("PJSIP/xep-6cebf034daf1f111a256f26e44c3a574-0000e2f7", true)) == "INBOUND", "Pantanal PJSIP ingress uses the existing inbound group");
+        check(Match(BoardRuleEngine.EndpointKey("PJSIP/xep-ff3d02a5dbf1f111a256f26e44c3a574-0000e301", true)) == "INBOUND", "Fonetalk PJSIP ingress uses the existing inbound group");
         check(Match("SIP/out-new-provider") == "OUTBOUND", "Outbound stem made explicit");
         check(Match("PJSIP/gateway-whatsapp-quepasa-inbound") == "WHATSAPP", "WhatsApp PJSIP retained");
         check(Match("IAX2/dundi-internal") == "GATEWAYS", "IAX2 gateway retained");
