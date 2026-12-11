@@ -19,6 +19,16 @@ static class EndpointRegistrationChecks
         check(row.Node == "google-voip" && row.Account == context.ToString("N"), "Registration carries proven tenant and telemetry node");
         check(row.Peer?.Registration == "registered" && row.Peer.Reachability == "unknown" && row.Peer.Device == "unknown", "Registration does not fabricate qualify or free state");
         check(OperatorTile.Describe([row]).Tone == "online", "Idle PJSIP registration appears registered");
+        var browser = registration with { WebRtc = true };
+        var deviceRows = EndpointRegistration.Merge([], [registration, browser], now);
+        var deviceCards = EndpointRegistration.Attach([card], [browser, registration]);
+        var devices = AuthorizedObservation.Create(deviceCards, deviceRows, context);
+        var deviceTiles = OperatorTile.Create(devices.Cards, devices.ByCard);
+        check(deviceRows.Select(r => r.Id).Distinct().Count() == 2 && deviceCards.Length == 1
+            && deviceTiles.Select(t => t.Device).Order().SequenceEqual(["pjsip", "webrtc"])
+            && deviceTiles.All(t => t.Peer?.Registration == "registered"), "Phone and browser registrations on the same AOR have distinct registered tiles");
+        var browserOnly = AuthorizedObservation.Create(EndpointRegistration.Attach([], [browser]), [browser.Row(now)], context);
+        check(OperatorTile.Create(browserOnly.Cards, browserOnly.ByCard).Single().Device == "webrtc", "A browser-only registration creates a WebRTC tile");
         var legacy = row with { Id = "legacy-sip", Key = "SIP/0004756200", Account = null,
             Peer = new PeerEvidence { Registration = "registered", Reachability = "online" } };
         var dual = AuthorizedObservation.Create(cards, [legacy, row], context);

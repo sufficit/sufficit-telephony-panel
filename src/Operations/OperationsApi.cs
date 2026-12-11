@@ -63,7 +63,7 @@ public sealed partial class OperationsApi(IHttpClientFactory clients)
     }
     public async Task<EndpointRegistration[]> Registrations(string token, Guid? context, CancellationToken ct)
     {
-        var json = await Send(token, "telephony/panel/endpoint-presence" + (context is { } id ? $"?contextid={id:D}" : ""), ct);
+        var json = await Send(token, "telephony/panel/endpoint-presence?byDevice=true" + (context is { } id ? $"&contextid={id:D}" : ""), ct);
         var rows = json.Deserialize<EndpointRegistration[]>(Json) ?? [];
         if (rows.Length > 10000 || rows.Any(r => r.ContextId == Guid.Empty || r.EndpointId == Guid.Empty
             || context.HasValue && r.ContextId != context.Value || string.IsNullOrWhiteSpace(r.Node) || r.Node.Length > 128

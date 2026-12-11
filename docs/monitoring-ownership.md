@@ -126,6 +126,8 @@ failure the new drop-in is renamed and the previous source restored.
 
 ## Canonical PJSIP endpoint registration
 
+The board requests `byDevice=true` to display phone and WebRTC registrations independently, including when both use the same AOR on the same PBX. Numeric titles and active login aliases resolve to the owner's phone identity. A WebRTC login resolves to the owner's browser identity.
+
 The operations board reads `telephony/panel/endpoint-presence` using the authenticated user's token, with authorization checked before and after the API read. Scoped views and portfolios read their authorized companies; the global registration snapshot requires a manager. Only active dynamic contacts associated with the endpoint's proven tenant qualify, regardless of the legacy `tech_pjsip` flag: every legacy SIP extension also has a canonical PJSIP GUID identity.
 
 The API card catalogue includes canonical PJSIP/WSS aliases using exact endpoint identities within the same company. Registration snapshots supply idle realtime contacts that may not emit an initial AMI event. The panel caches them for ten seconds and rejects evidence older than fifteen seconds or past contact expiry. They remain separate from the shared AMI stream, preserve independent AMI reachability/device evidence and never create channels or imply that the phone is free or reachable.
