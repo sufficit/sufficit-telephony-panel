@@ -1,5 +1,6 @@
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
+const { assertPreviewTrunks } = require('./board-preview.cjs');
 const fs = require('node:fs');
 (async () => {
     const browser = await chromium.launch({ headless: true });
@@ -14,7 +15,7 @@ const fs = require('node:fs');
         await page.goto('http://127.0.0.1:5169/?preview=true');
         await page.locator('.board-grid .board-tile').first().waitFor();
         assert.equal(await page.locator('.board-grid .board-tile').count(), 75);
-        assert.equal(await page.locator('.board-trunks .board-tile').count(), 1);
+        await assertPreviewTrunks(page);
         assert.equal(await page.locator('#board-active').count(), 0, 'No duplicate channel section');
         const channelsOnly = page.getByRole('button', { name: 'Só com canais observados', exact: true });
         await filters();
@@ -35,7 +36,7 @@ const fs = require('node:fs');
         assert.equal(await channelsOnly.getAttribute('aria-pressed'), 'true', 'Filter survives tab switch');
         await channelsOnly.click();
         await page.waitForFunction(() => document.querySelectorAll('.board-grid .board-tile').length === 75);
-        assert.equal(await page.locator('.board-trunks .board-tile').count(), 1);
+        await assertPreviewTrunks(page);
         assert.equal(await page.locator('.board-queues .board-tile').count(), 1);
         assert.equal(await page.locator('.board-grid .board-tile').filter({ hasText: 'Local/' }).count(), 0, 'Technical channels are not extension tiles');
         await lists(); await page.getByRole('button', { name: /^Ramais e endpoints/ }).click();

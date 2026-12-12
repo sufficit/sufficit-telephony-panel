@@ -1,5 +1,6 @@
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
+const { assertPreviewTrunks } = require('./board-preview.cjs');
 const fs = require('node:fs');
 (async () => {
   const browser = await chromium.launch({ headless: true });
@@ -45,7 +46,7 @@ const fs = require('node:fs');
     await board();
     await page.getByText('Nenhum ramal ou endpoint corresponde aos filtros.', { exact: true }).waitFor();
     assert.equal(await page.locator('.board-grid .board-tile').count(), 0);
-    assert.equal(await page.locator('.board-trunks .board-tile').count(), 1);
+    await assertPreviewTrunks(page, 'Operadora de teste');
     await lists(); await page.getByRole('button', { name: /^Canais / }).click();
     await page.locator('.live-table tbody tr').first().waitFor();
     assert.equal(await page.locator('.live-table tbody tr').count(), 4, 'Presentation filters do not remove diagnostic channels');

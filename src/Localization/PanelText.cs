@@ -24,6 +24,15 @@ public sealed class PanelText
             return Format("{0} observed channels", count);
         return this[value];
     }
+    public string ObservedFlows(int correlated, int uncorrelated)
+    {
+        if (uncorrelated == 0)
+            return correlated == 1 ? this["1 observed call"] : Format("{0} observed calls", correlated);
+        var channels = uncorrelated == 1 ? this["1 uncorrelated channel"] : Format("{0} uncorrelated channels", uncorrelated);
+        if (correlated == 0) return channels;
+        var calls = correlated == 1 ? this["1 correlated call"] : Format("{0} correlated calls", correlated);
+        return $"{calls} · {channels}";
+    }
     public void SetLanguage(string? language)
     {
         var next = language == "en" ? "en" : "pt-BR";

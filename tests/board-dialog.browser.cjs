@@ -15,7 +15,8 @@ const fs = require('node:fs');
       grid: document.querySelector('.board-grid').scrollTop,
       top: document.querySelector('.board-columns').getBoundingClientRect().top
     }));
-    const dialog = page.getByRole('dialog');
+    // dialog.close() removes the accessible role before Blazor detaches the DOM node.
+    const dialog = page.locator('dialog.board-resource-dialog');
     const close = async () => { await dialog.getByRole('button', { name: 'Close details', exact: true }).click(); await dialog.waitFor({ state: 'detached' }); };
     fs.mkdirSync('.impeccable/review', { recursive: true });
     for (const selector of ['.board-trunks .board-tile', '.board-queues .board-tile', '.board-grid .board-tile']) {
@@ -72,8 +73,14 @@ const fs = require('node:fs');
     assert(box.y >= 0 && box.y + box.height <= 844, 'Popup stays within the mobile viewport');
     await mobile.screenshot({ path: '.impeccable/review/board-dialog-mobile.png' });
     await mobile.getByRole('button', { name: 'Fechar detalhes', exact: true }).click();
-    await mobile.getByRole('dialog').waitFor({ state: 'detached' });
+    await mobile.locator('dialog.board-resource-dialog').waitFor({ state: 'detached' });
     assert.equal(await mobile.locator('.monitor-confirm').count(), 0);
+    assert(await mobileTile.evaluate(e => e === document.activeElement), 'Close restores focus to the mobile tile');
+    await mobileTile.press('Enter');
+    await mobile.getByRole('dialog').waitFor();
+    assert.equal(await mobile.locator('.monitor-confirm').count(), 0, 'Reopening must not restore a pending action');
+    await mobile.keyboard.press('Escape');
+    await mobile.locator('dialog.board-resource-dialog').waitFor({ state: 'detached' });
     assert.deepEqual(errors, []);
     console.log('PASS dedicated dialog: resource types, unchanged geometry/URL, keyboard/focus, channel confirmation, backdrop, fullscreen and mobile/PT-BR/dark');
   } finally { await browser.close(); }

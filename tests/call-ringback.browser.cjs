@@ -16,8 +16,11 @@ const fs = require('node:fs');
             const origin = page.locator('.board-grid .board-tile').filter({ hasText: 'Hugo · atendimento' });
             const destination = page.locator('.board-grid .board-tile').filter({ hasText: '6007 · destino' });
             await origin.waitFor();
+            assert.equal(await destination.count(), 1, 'The SIP destination must not duplicate the PJSIP origin');
+            assert.match(await origin.locator('.tile-node').innerText(), /^PJSIP ·/);
             const label = await origin.locator('.tile-status').innerText();
             if (state === 'ringing') {
+                assert.match(await destination.locator('.tile-node').innerText(), /^SIP ·/);
                 assert.match(label, /^Destino tocando ·/);
                 assert.match(await origin.getAttribute('class'), /tone-ringing/);
                 assert.match(await destination.locator('.tile-status').innerText(), /^Tocando ·/);
@@ -36,11 +39,16 @@ const fs = require('node:fs');
                 await page.emulateMedia({ reducedMotion: 'no-preference' });
                 await page.setViewportSize({ width: 1440, height: 1000 });
             } else if (state === 'answered') {
-                assert.doesNotMatch(label, /Discando|Tocando|Destino tocando/);
+                for (const tile of [origin, destination]) {
+                    assert.doesNotMatch(await tile.locator('.tile-status').innerText(), /discando|tocando/i);
+                    assert.equal(await tile.locator('.tile-channel').count(), 1);
+                }
                 assert.equal(await origin.evaluate(el => getComputedStyle(el, '::after').animationName), 'none');
                 assert.equal(await destination.evaluate(el => getComputedStyle(el, '::after').animationName), 'none');
             } else {
                 assert.match(label, /^Discando ·/);
+                assert.doesNotMatch(await destination.locator('.tile-status').innerText(), /tocando|discando/i);
+                if (state === 'removed') assert.equal(await destination.locator('.tile-channel').count(), 0);
             }
             for (const tile of await page.locator('.board-trunks .board-tile, .board-queues .board-tile').all()) {
                 assert.equal(await tile.evaluate(el => getComputedStyle(el, '::after').animationName), 'none');

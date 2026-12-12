@@ -133,9 +133,7 @@
             return Text.Format("Do not disturb likely · {0} refused", refusal.Details.GetValueOrDefault("count") ?? "1");
         if (tile.Flows.Length == 0) return Text.Observed(tile.Status.Label);
         var correlated = tile.Flows.Count(f => f.Correlated);
-        var label = correlated == tile.Flows.Length ? Text.Format("{0} observed calls", correlated)
-            : correlated == 0 ? Text.Format("{0} uncorrelated channels", tile.Flows.Length)
-            : Text.Format("{0} correlated calls · {1} uncorrelated channels", correlated, tile.Flows.Length - correlated);
+        var label = Text.ObservedFlows(correlated, tile.Flows.Length - correlated);
         return tile.Status.Tone switch
         {
             "dialing" => Text["Dialing"] + " · " + label,

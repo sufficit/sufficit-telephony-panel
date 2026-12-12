@@ -129,7 +129,8 @@ builder.Services.AddAuthentication(o =>
         if (!(await ctx.HttpContext.RequestServices.GetRequiredService<PanelSessions>()
             .AuthorizationAsync(ctx.Principal!, ctx.HttpContext.RequestAborted)).PanelAllowed) ctx.RejectPrincipal();
     };
-    o.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = 403; return Task.CompletedTask; };
+    o.Events.OnRedirectToLogin = ctx => { ctx.Response.StatusCode = StatusCodes.Status401Unauthorized; return Task.CompletedTask; };
+    o.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = StatusCodes.Status403Forbidden; return Task.CompletedTask; };
 }).AddOpenIdConnect("oidc", o =>
 {
     o.Authority = "https://identity.sufficit.com.br/";
@@ -155,12 +156,6 @@ builder.Services.AddAuthentication(o =>
     o.ClaimActions.MapUniqueJsonKey("role", "role");
     o.TokenValidationParameters.NameClaimType = "name";
     o.TokenValidationParameters.RoleClaimType = "role";
-    o.Events.OnRedirectToIdentityProvider = ctx =>
-    {
-        if (ctx.Request.Path.StartsWithSegments("/api"))
-        { ctx.HandleResponse(); ctx.Response.StatusCode = 401; }
-        return Task.CompletedTask;
-    };
     o.Events.OnTokenValidated = async ctx =>
     {
         var log = ctx.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Panel.Login");
@@ -204,7 +199,10 @@ builder.Services.AddAuthentication(o =>
 });
 builder.Services.AddOptions<CookieAuthenticationOptions>("panel")
     .Configure<PanelSessions>((o, store) => o.SessionStore = store);
-builder.Services.AddAuthorization(o => o.AddPolicy("manager", p => p.RequireAuthenticatedUser().RequireRole("manager")));
+// Challenge the API through the session cookie. An OIDC challenge fetches discovery
+// metadata before its redirect event, even when the client only needs a 401.
+builder.Services.AddAuthorization(o => o.AddPolicy("manager", p => p
+    .AddAuthenticationSchemes("panel").RequireAuthenticatedUser().RequireRole("manager")));
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
 {
     o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;

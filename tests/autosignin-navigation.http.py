@@ -41,12 +41,22 @@ for path in (
     f'/board?contextid={context}', '/board?embed=hermes',
     '/board?embed=hermes&contextid=invalid', f'{embedded}&contextid={context}',
     '/board?embed=hermes&contextid=00000000-0000-0000-0000-000000000000',
-    embedded.replace('/board', '/'), embedded.replace('/board', '/api/fleet'),
+    embedded.replace('/board', '/'),
 ):
     status, headers, _ = request(path, **{'Sec-Fetch-Dest': 'iframe'})
     assert headers.get('X-Frame-Options') == 'DENY', path
     assert 'sufficit.com.br' not in headers.get('Content-Security-Policy', ''), path
-    if path.startswith('/api/fleet'):
-        assert status == 401, 'Embedding never grants API access'
+
+# Anonymous API requests must work offline, without starting an OIDC challenge.
+for path, request_headers in (
+    ('/api/fleet', {'Accept': 'application/json'}),
+    (embedded.replace('/board', '/api/fleet'), {'Sec-Fetch-Dest': 'iframe'}),
+    ('/api/fleet', {'Cookie': '__Host-Sufficit.Telephony.Panel=expired'}),
+):
+    status, headers, _ = request(path, **request_headers)
+    assert status == 401, (path, status)
+    assert 'Location' not in headers and 'Set-Cookie' not in headers, path
+    assert headers.get('X-Frame-Options') == 'DENY', path
+    assert 'sufficit.com.br' not in headers.get('Content-Security-Policy', ''), path
 
 print('PASS: sign-in navigation, scoped Hermes iframe headers and anonymous API denial')

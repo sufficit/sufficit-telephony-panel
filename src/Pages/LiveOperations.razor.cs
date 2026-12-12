@@ -522,7 +522,8 @@ public partial class LiveOperations
         }
         if (demoQuery.TryGetValue("ringbackpreview", out var ringbackState))
         {
-            Cards = Cards.Append(new EventsPanelCardInfo { Label = "6007 · destino", Kind = EventsPanelCardKind.PEER, Channels = ["SIP/6007"] }).ToArray();
+            // Card patterns are regular expressions. Do not match the originating PJSIP/6007 leg.
+            Cards = Cards.Append(new EventsPanelCardInfo { Label = "6007 · destino", Kind = EventsPanelCardKind.PEER, Channels = ["^SIP/6007"] }).ToArray();
             Rows = Rows.Select(row => row.Id == "demo-call" ? row with { State = ringbackState == "answered" ? "Up" : "Ring" } : row).ToArray();
             if (ringbackState != "removed")
                 Rows = Rows.Append(new ObservedResource("demo-ringback-destination", "eveo-voip", "call", "SIP/6007-000000aa",

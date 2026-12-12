@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-09-10T21:07:03Z",
+  "generatedAt": "2026-12-12T02:30:05Z",
   "title": "Design System: Sufficit Telephony Panel",
   "extensions": {
     "colorMeta": {
@@ -467,6 +467,26 @@
         "purpose": "Resposta dos cartões da Mesa de operação; removida com reduced-motion."
       },
       {
+        "name": "call-dial-progress",
+        "value": "1.6s ease-in-out infinite alternate",
+        "purpose": "Durante a discagem, um traço percorre a base do cartão do ramal."
+      },
+      {
+        "name": "call-dial-turn",
+        "value": "1.6s ease-in-out infinite",
+        "purpose": "O ponto vazado gira junto com o traço de discagem."
+      },
+      {
+        "name": "call-ring-pulse",
+        "value": "1.8s ease-in-out infinite",
+        "purpose": "O contorno interno pulsa duas vezes por ciclo durante o toque confirmado."
+      },
+      {
+        "name": "call-ring-dot",
+        "value": "1.8s ease-in-out infinite",
+        "purpose": "O ponto acompanha o pulso do contorno sem deslocar o texto."
+      },
+      {
         "name": "sui-transition",
         "value": "160ms cubic-bezier(.4, 0, .2, 1)",
         "purpose": "Mudança de estado dos controles."
@@ -524,10 +544,11 @@
       "suiSelect": "primary border + 0 0 0 3px var(--sui-color-primary-soft)"
     },
     "accessibility": {
-      "reducedMotion": "prefers-reduced-motion: reduce desativa animações e transições.",
+      "reducedMotion": "Com prefers-reduced-motion em reduce, os indicadores de discagem e toque ficam estáticos, as transições param e os rótulos continuam visíveis.",
       "sound": "Opt-in, não persistido; página oculta não toca; intervalo mínimo de 15s.",
       "operationalDetails": "Detalhes de recursos têm região de rolagem nomeada e focável, com instrução visível até 700px para descobrir registro, alcance, uso e horários. Registro SIP, alcance e uso são evidências independentes; datas de detalhe incluem deslocamento UTC. Confirmação de supervisão recebe foco e mantém ações distintas de confirmar e cancelar.",
-      "placeholders": "Campos operacionais usam text-secondary com opacidade 1 nos dois temas; o rótulo permanece visível."
+      "placeholders": "Campos operacionais usam text-secondary com opacidade 1 nos dois temas; o rótulo permanece visível.",
+      "boardDialog": "Na mesa dedicada, o diálogo nativo recebe o foco e mantém o botão de fechar visível. Fechar, pressionar Escape ou clicar no fundo devolve o foco ao cartão e preserva a rolagem e a URL."
     },
     "evidence": {
       "sources": [
@@ -543,7 +564,11 @@
         "src/Pages/Home.razor",
         "src/Pages/LiveOperations.razor",
         "src/wwwroot/panel.css",
-        "src/wwwroot/panel.js"
+        "src/wwwroot/panel.js",
+        "src/Pages/OperatorBoard.razor.css",
+        "src/Pages/BoardResourceDialog.razor",
+        "src/wwwroot/board-dialog.js",
+        "src/Operations/BoardViewQuery.cs"
       ],
       "screenshots": [
         ".impeccable/review/settings-desktop.png",
@@ -575,12 +600,21 @@
       "boardScope": "Capturas board-* em 1977px, 1440px e 390px documentam o mosaico compacto nos temas claro e escuro, com fixtures sintéticas identificadas. Não comprovam inventário completo, eventos reais, autenticação ou supervisão em produção. A referência externa forneceu somente a composição; seus dados e credenciais não pertencem ao sistema."
     },
     "operatorBoard": {
-      "scope": "Mesa de operação é a aba inicial de Telefonia ao vivo. Sua densidade e largura são locais; preservam-se identidade SUI e as outras abas.",
-      "layout": "Invólucro full-width com spacing.board-gutter e margens de spacing.sm até 600px. Grade minmax(0,1fr) / minmax(290px,24%), separada por spacing.board-rail-gap; colunas automáticas mínimas de 210px, espaçamento spacing.board-gap, preenchimento spacing.xs e rolagem de 300px a 65vh. Listas laterais rolam até 42vh. Até 900px, trilho abaixo em duas colunas e grade até 60vh. Até 600px, trilho empilhado e grade em duas colunas, gap de 5px e padding de 6px.",
-      "sectionHeading": "Faixa grafite #484e55 com texto branco, padding 10px 12px, título de 13px/peso 650 e contagem tabular de 12px; seções e inspetor usam rounded.board-section, sem sombra.",
-      "legend": "Success: alcançável/registrado; warning: com canais/em uso; info: tocando; error: sem resposta/não registrado; neutro: sem informação. A legenda escrita acompanha os pontos e os fundos tonais. Registro ou alcance não garantem disponibilidade.",
-      "interaction": "Botões com aria-pressed abrem o inspetor abaixo e transferem foco no clique/Enter; não executam ação telefônica. Hover usa borda primária; seleção usa outline primário de 2px com offset -2px; foco mantém a regra global do painel. Dois canais por cartão e indicação dos excedentes. O detalhe separa registro, alcance, uso e horários e mantém confirmação por canal para Ouvir/Sussurrar.",
-      "limits": "120 ramais por página, 40 troncos e 12 recursos com canais no trilho; contagens são do conjunto filtrado, com avisos de excedente. Detalhe limitado a 100 canais com aviso. Estados vazios não provam disponibilidade; a central não inventa classificação de troncos."
+      "scope": "Na página normal, a Mesa de operação abre na primeira aba. Em /board, o mosaico começa no topo, sem cabeçalho global, abas, legenda, ajuda ou controles de retenção. /mesa redireciona para /board e preserva os filtros.",
+      "layout": "A mesa na página normal ocupa toda a largura com margens de 18px, reduzidas a 12px até 600px. A grade de ramais usa colunas de pelo menos 210px, intervalo de 6px e preenchimento de 8px. A lateral começa em minmax(290px, 24%) e fica a 14px da grade. Na mesa dedicada, troncos e filas dividem a altura disponível conforme o conteúdo. Apenas o excedente rola. Até 900px, a lateral passa para baixo em duas colunas de altura natural. Até 600px, as listas se empilham e os ramais ocupam duas colunas com intervalo de 5px e preenchimento de 6px.",
+      "sectionHeading": "Faixa grafite #484e55 com texto branco, preenchimento de 10px por 12px, título de 13px com peso 650 e contagem tabular de 12px. A seção usa rounded.board-section. O botão de filtros fica junto à contagem de ramais.",
+      "legend": "Na página normal, a legenda associa sucesso a alcance ou registro, atenção a discagem ou uso, informação a toque, erro a ausência de resposta ou registro e neutro a estado desconhecido. Cada cartão mantém o estado por escrito nas duas vistas.",
+      "interaction": "Clique ou Enter abre o detalhe do recurso. A página normal usa o inspetor abaixo do mosaico. Em /board, o diálogo sobre o mosaico mantém a atualização do recurso selecionado, a rolagem interna, as confirmações e o retorno de cada ação. A seleção usa aria-pressed e contorno interno primário de 2px.",
+      "limits": "Até 120 ramais por página, 40 troncos e 40 filas. Os títulos contam o conjunto filtrado e os avisos indicam excedentes. Cada cartão mostra até dois fluxos e o detalhe exibe até 100 canais. Sem classificação autorizada, a mesa reúne ramais e endpoints.",
+      "filters": "O menu de filtros da mesa dedicada reúne empresa, idioma, tema, tela cheia, atualização e navegação. O ícone sinaliza filtros ativos e problemas de observação. Fechar o menu preserva a URL. O texto se aplica por padrão a ramais, troncos e filas, com seleção independente. O filtro de empresa usa contextid e normaliza company legado sem ampliar o acesso. Só com canais observados começa desligado, usa aria-pressed e preserva o inventário lembrado.",
+      "fullscreen": "A tela cheia inclui o menu e o diálogo no contêiner board-focus. Se o navegador não oferecer suporte, o menu informa a limitação. Os links para a página normal e a configuração abrem outra aba com noopener.",
+      "callStates": {
+        "scope": "Apenas ramais PEER animam. Filas e troncos mantêm os indicadores estáticos. A resposta ou remoção encerra o efeito do canal. Down e unknown não comprovam atividade.",
+        "dialing": "Discando usa a cor de atenção, um ponto vazado em rotação e o traço na base do cartão.",
+        "ringing": "Tocando indica toque no próprio destino. A origem ainda em discagem mostra Destino tocando quando um endpoint autorizado no mesmo nó e com o mesmo linkedid confirma o toque. Canais Local, números iguais sem correlação e contas conflitantes não confirmam esse estado. Um canal já atendido permanece sem pulso.",
+        "attempt": "Por dez segundos, uma causa explícita de número inválido, prefixo inválido ou falta de rota aparece em vermelho. Uma discagem Ring/4 encerrada normalmente em até dois segundos sem resposta mostra Tentativa encerrada na cor de atenção. O aviso fica visível no filtro de atividade, sem somar uma chamada ativa. Uma nova tentativa o remove.",
+        "details": "Discado preserva o primeiro destino significativo, inclusive zeros e caracteres de discagem. Causa Asterisk exibe o número e a descrição da causa AMI. Campos ausentes ou destinos técnicos s/h mostram Não informado. O aviso não altera registro, alcance ou inventário persistente."
+      }
     },
     "boardSettings": {
       "scope": "Extensão local Configurar mesa: regras compartilhadas de apresentação, sem modificar Asterisk, permissões, outras abas ou o mundo SUI. Reutiliza componentes, tipografia e paleta; não cria novas primitivas visuais.",
@@ -601,9 +635,9 @@
       "name": "Cartão da Mesa de operação",
       "kind": "button",
       "refersTo": "board-tile",
-      "description": "Recurso compacto selecionável com evidência textual e nó. Amostra sintética neutra; seleção e abertura do inspetor são controladas pelo aplicativo Blazor.",
-      "html": "<button class=\"ds-board-tile\" type=\"button\" aria-pressed=\"false\" title=\"Recurso de demonstração · sem nó observado · sem informação. Abrir detalhes.\"><span class=\"ds-board-title\"><span class=\"ds-board-dot\" aria-hidden=\"true\"></span><strong>Recurso de demonstração</strong></span><span class=\"ds-board-status\">Sem informação de alcance</span><span class=\"ds-board-node\">Sem nó observado</span></button>",
-      "css": ".ds-board-tile{display:block;width:100%;min-width:0;min-height:62px;text-align:left;font-family:var(--sui-font,-apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif);padding:6px 8px;border:1px solid var(--sui-border-strong,#8998a5);border-radius:5px;color:var(--sui-text-primary,#20252b);background:var(--sui-surface-2,#f5f6f7);cursor:pointer;transition:background-color .2s,border-color .2s}.ds-board-tile:hover{border-color:var(--sui-color-primary,#a94210)}.ds-board-tile[aria-pressed=true]{outline:2px solid var(--sui-color-primary,#a94210);outline-offset:-2px}.ds-board-tile:focus-visible{outline:3px solid var(--sui-color-primary,#a94210);outline-offset:4px}.ds-board-title{display:flex;align-items:center;gap:6px;font-size:12px}.ds-board-title strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.ds-board-dot{width:8px;height:8px;flex:none;border-radius:50%;background:var(--sui-text-secondary,#515e6a)}.ds-board-status,.ds-board-node{display:block;margin-top:3px;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ds-board-node{font-size:10px;color:var(--sui-text-secondary,#515e6a)}.ds-board-online{background:color-mix(in srgb,var(--sui-color-success,#146139) 16%,var(--sui-surface,#fff))}.ds-board-busy{background:color-mix(in srgb,var(--sui-color-warning,#805400) 22%,var(--sui-surface,#fff))}.ds-board-ringing{background:color-mix(in srgb,var(--sui-color-info,#215a80) 20%,var(--sui-surface,#fff))}.ds-board-offline{background:color-mix(in srgb,var(--sui-color-error,#b02020) 12%,var(--sui-surface,#fff))}.ds-board-online .ds-board-dot{background:var(--sui-color-success,#146139)}.ds-board-busy .ds-board-dot{background:var(--sui-color-warning,#805400)}.ds-board-ringing .ds-board-dot{background:var(--sui-color-info,#215a80)}.ds-board-offline .ds-board-dot{background:var(--sui-color-error,#b02020)}@media(max-width:600px){.ds-board-tile{min-height:68px}}@media(prefers-reduced-motion:reduce){.ds-board-tile{transition:none}}"
+      "description": "Exemplo local de toque no destino. O cartão do ramal abre os detalhes por clique ou Enter. A aplicação mantém o texto estável e respeita a preferência por movimento reduzido.",
+      "html": "<button class=\"ds-board-tile ds-call-motion ds-board-ringing\" type=\"button\" aria-pressed=\"false\" title=\"Ramal de demonstração · Tocando · Abrir detalhes\"><span class=\"ds-board-title\"><span class=\"ds-board-dot\" aria-hidden=\"true\"></span><strong>Ramal de demonstração</strong></span><span class=\"ds-board-status\">Tocando · 1 chamada observada</span><span class=\"ds-board-node\">SIP · nó de demonstração</span></button>",
+      "css": ".ds-board-tile{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;width:100%;min-width:0;min-height:62px;text-align:left;font-family:var(--sui-font,-apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif);padding:6px 8px;border:1px solid var(--sui-border-strong,#8998a5);border-radius:5px;color:var(--sui-text-primary,#20252b);background:var(--sui-surface-2,#f5f6f7);cursor:pointer;transition:background-color .2s,border-color .2s}.ds-board-tile:hover{border-color:var(--sui-color-primary,#a94210)}.ds-board-tile[aria-pressed=true]{outline:2px solid var(--sui-color-primary,#a94210);outline-offset:-2px}.ds-board-tile:focus-visible{outline:3px solid var(--sui-color-primary,#a94210);outline-offset:4px}.ds-board-title{display:flex;align-items:center;gap:6px;font-size:12px}.ds-board-title strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.ds-board-dot{width:8px;height:8px;flex:none;border-radius:50%;background:var(--sui-text-secondary,#515e6a)}.ds-board-status,.ds-board-node{display:block;margin-top:3px;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ds-board-node{font-size:10px;color:var(--sui-text-secondary,#515e6a)}.ds-board-online{background:color-mix(in srgb,var(--sui-color-success,#146139) 16%,var(--sui-surface,#fff))}.ds-board-dialing,.ds-board-busy{background:color-mix(in srgb,var(--sui-color-warning,#805400) 22%,var(--sui-surface,#fff))}.ds-board-ringing{background:color-mix(in srgb,var(--sui-color-info,#215a80) 20%,var(--sui-surface,#fff))}.ds-board-offline{background:color-mix(in srgb,var(--sui-color-error,#b02020) 12%,var(--sui-surface,#fff))}.ds-board-online .ds-board-dot{background:var(--sui-color-success,#146139)}.ds-board-dialing .ds-board-dot,.ds-board-busy .ds-board-dot{background:var(--sui-color-warning,#805400)}.ds-board-ringing .ds-board-dot{background:var(--sui-color-info,#215a80)}.ds-board-offline .ds-board-dot{background:var(--sui-color-error,#b02020)}@media(max-width:600px){.ds-board-tile{min-height:68px}}.ds-board-tile:active{border-color:var(--sui-color-primary,#a94210)}.ds-board-tile{position:relative;overflow:hidden;--ds-call-dial-cycle:1.6s;--ds-call-ring-cycle:1.8s;}.ds-board-tile.ds-call-motion.ds-board-dialing::after,.ds-board-tile.ds-call-motion.ds-board-ringing::after{content:\"\";position:absolute;pointer-events:none;}.ds-board-tile.ds-call-motion.ds-board-dialing::after{height:2px;width:24%;bottom:2px;left:2px;border-radius:2px;background:var(--sui-color-warning,#805400);animation:ds-call-dial-progress var(--ds-call-dial-cycle) ease-in-out infinite alternate;}.ds-board-tile.ds-call-motion.ds-board-ringing::after{inset:1px;border:2px solid var(--sui-color-info,#215a80);border-radius:3px;animation:ds-call-ring-pulse var(--ds-call-ring-cycle) ease-in-out infinite;}.ds-call-motion.ds-board-dialing .ds-board-dot{box-sizing:border-box;border:2px dotted var(--sui-color-warning,#805400);background:transparent;animation:ds-call-dial-turn var(--ds-call-dial-cycle) ease-in-out infinite;transform-origin:center;}.ds-call-motion.ds-board-ringing .ds-board-dot{animation:ds-call-ring-dot var(--ds-call-ring-cycle) ease-in-out infinite;transform-origin:center;}@keyframes ds-call-dial-progress{from{transform:translateX(0);}to{transform:translateX(300%);}}@keyframes ds-call-dial-turn{to{transform:rotate(360deg);}}@keyframes ds-call-ring-pulse{0%,25%,50%,100%{opacity:.2;}15%,35%{opacity:1;}}@keyframes ds-call-ring-dot{0%,25%,50%,100%{transform:scale(1);}15%,35%{transform:scale(1.35);}}@media(prefers-reduced-motion:reduce){.ds-board-tile{transition:none;}.ds-board-tile.ds-call-motion.ds-board-dialing::after,.ds-board-tile.ds-call-motion.ds-board-ringing::after,.ds-call-motion.ds-board-dialing .ds-board-dot,.ds-call-motion.ds-board-ringing .ds-board-dot{animation:none;}}.ds-board-failure{display:block;margin-top:5px;color:var(--sui-color-error,#b02020);font-size:11px;font-weight:600;overflow-wrap:anywhere;}.ds-board-failure.ds-is-ended{color:var(--sui-color-warning,#805400);}.ds-board-attempt-detail{display:block;margin-top:3px;font-size:11px;overflow-wrap:anywhere;}"
     },
     {
       "name": "Botão preenchido SUI",
@@ -689,7 +723,7 @@
       "SUI como biblioteca de componentes e fonte de tokens.",
       "Uma única cor de identidade; cores semânticas acompanhadas de texto.",
       "Tema claro e escuro com a mesma hierarquia.",
-      "Movimento limitado à interação e à consulta; som opcional."
+      "Movimento limitado à interação, consulta e estados transitórios observados de chamada; som opcional."
     ],
     "rules": [
       {

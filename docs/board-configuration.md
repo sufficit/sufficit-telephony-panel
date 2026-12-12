@@ -47,7 +47,8 @@ Isto foi uma importação pontual; salvar/deploy não sincroniza novamente o FOP
   nunca são fundidos. Observações repetidas são deduplicadas pelo ID.
 - Uma regra pode separar parte dos aliases de um cartão antigo do portal.
 - **Mostrar recursos sem regra correspondente** vem ativado. Desativar oculta os
-  recursos não classificados apenas na mesa; não apaga eventos nem tira acesso.
+  endpoints sem regra apenas na mesa. As filas e as entradas do catálogo de DID
+  e WhatsApp mantêm sua identidade. A opção preserva os eventos e as permissões.
 
 O filtro de empresa continua aplicado **antes** das regras. Nenhuma regra amplia
 o conjunto autorizado ou fabrica estado/ramal que não esteja nele. A prévia usa

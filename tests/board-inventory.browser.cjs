@@ -1,5 +1,6 @@
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
+const { assertPreviewTrunks } = require('./board-preview.cjs');
 const fs = require('node:fs');
 (async () => {
   const browser = await chromium.launch({ headless: true });
@@ -19,7 +20,7 @@ const fs = require('node:fs');
     await page.getByRole('button', { name: 'Simular ausência de eventos', exact: true }).click();
     await page.waitForFunction(() => document.querySelectorAll('.board-tile.tone-busy,.board-tile.tone-online,.board-tile.tone-offline,.board-tile.tone-ringing').length === 0);
     assert.equal(await page.locator('.board-grid .board-tile').count(), 75, 'Known endpoints remain without events');
-    assert.equal(await page.locator('.board-trunks .board-tile').count(), 1, 'Known trunk remains');
+    await assertPreviewTrunks(page);
     assert.equal(await page.locator('.board-queues .board-tile').count(), 1, 'Queue remains');
     assert.equal(await page.locator('.tile-channel').count(), 0, 'No stale call details');
     const channelsOnly = page.getByRole('button', { name: 'Só com canais observados', exact: true });
@@ -28,7 +29,7 @@ const fs = require('node:fs');
     assert(await toggle.isChecked(), 'Channel filter does not change retention');
     await channelsOnly.click();
     await page.waitForFunction(() => document.querySelectorAll('.board-grid .board-tile').length === 75);
-    assert.equal(await page.locator('.board-trunks .board-tile').count(), 1);
+    await assertPreviewTrunks(page);
     assert.equal(await page.locator('.board-queues .board-tile').count(), 1);
     await filters(); await toggle.focus(); await toggle.press('Space');
     await page.waitForFunction(() => document.querySelectorAll('.board-tile').length === 0);

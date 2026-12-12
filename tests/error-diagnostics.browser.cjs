@@ -24,10 +24,24 @@ const fs = require('node:fs');
         assert(reasons.some(s => s.includes('empresa identificada')));
         assert(reasons.some(s => s.includes('Local não são suportados')));
         assert(!reasons.some(s => s.includes('30 segundos')), 'A long answered call is never blocked for lack of new events');
-        const listen = page.getByRole('button', { name: 'Ouvir', exact: true });
-        assert.equal(await listen.count(), 4);
-        assert.equal(await page.locator('.call-actions button:enabled').count(), 4, 'Eligible channels (including a call answered 20 min ago) expose listen/whisper');
-        await listen.first().click();
+        // A manager can end a channel independently of the listen/whisper permission.
+        const rows = page.locator('.live-table tbody tr');
+        assert.equal(await rows.count(), 4);
+        const blocked = rows.filter({ has: page.locator('.supervision-block-reason') });
+        const eligible = rows.filter({ hasNot: page.locator('.supervision-block-reason') });
+        assert.equal(await eligible.count(), 2);
+        assert.equal(await blocked.count(), 2);
+        assert.equal(await eligible.filter({ hasText: 'PJSIP/6007-000000ab' }).count(), 1);
+        assert.equal(await blocked.filter({ hasText: 'Local/6007@demo' }).count(), 1);
+        for (const [group, enabled] of [[eligible, true], [blocked, false]]) {
+            for (const row of await group.all()) {
+                for (const name of ['Ouvir', 'Sussurrar']) {
+                    assert.equal(await row.getByRole('button', { name, exact: true }).isEnabled(), enabled);
+                }
+            }
+        }
+        const answered = eligible.filter({ hasText: 'PJSIP/6008-000000ac' });
+        await answered.getByRole('button', { name: 'Ouvir', exact: true }).click();
         await page.getByRole('heading', { name: 'Confirmar escuta' }).waitFor();
         await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
         fs.mkdirSync('artifacts/diagnostics', { recursive: true });

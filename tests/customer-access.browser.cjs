@@ -1,5 +1,6 @@
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
+const { assertPreviewTrunks } = require('./board-preview.cjs');
 
 (async () => {
   const browser = await chromium.launch({ headless: true });
@@ -15,6 +16,7 @@ const assert = require('node:assert/strict');
     };
     await open('single');
     assert.equal(new URL(page.url()).searchParams.get('contextid'), '11111111111171118111111111111111');
+    await assertPreviewTrunks(page);
     assert.equal(await page.locator('.company-filter').count(), 0, 'Single context needs no selector');
     assert.equal(await page.getByRole('link', { name: 'Configure board', exact: true }).count(), 0);
     await page.getByRole('button', { name: 'Close filters', exact: true }).click();

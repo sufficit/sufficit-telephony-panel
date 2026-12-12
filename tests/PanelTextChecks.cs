@@ -9,7 +9,13 @@ static class PanelTextChecks
         var first = new PanelText(); var second = new PanelText();
         check(first.Language == "pt-BR" && first["Full screen"] == "Tela cheia", "Portuguese (Brazil) is the default");
         check(first.Format("{0} observed channels", 3) == "3 canais observados", "Parameterized Portuguese message");
+        check(first.ObservedFlows(1, 0) == "1 chamada observada", "One observed call uses singular");
+        check(first.ObservedFlows(2, 0) == "2 chamadas observadas", "Multiple observed calls use plural");
+        check(first.ObservedFlows(0, 1) == "1 canal sem correlação", "An uncorrelated channel is not a call");
+        check(first.ObservedFlows(1, 2) == "1 chamada correlacionada · 2 canais sem correlação", "Mixed counts use independent forms");
         first.SetLanguage("en");
+        check(first.ObservedFlows(1, 0) == "1 observed call", "One observed call in English");
+        check(first.ObservedFlows(2, 1) == "2 correlated calls · 1 uncorrelated channel", "Mixed counts in English");
         check(first["Full screen"] == "Full screen", "English is available on request");
         check(second.Language == "pt-BR", "Language is isolated per circuit");
         first.SetLanguage("invalid");

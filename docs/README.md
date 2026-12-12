@@ -6,6 +6,8 @@ When a dated activity report conflicts with it, the system overview wins.
 
 ## Current contracts
 
+- [Plano de validação do painel do operador](PLAN-VALIDACAO-PAINEL-OPERADOR.md)
+
 | Subject | Document |
 | --- | --- |
 | Product boundary and migration | [Monitoring ownership](monitoring-ownership.md) |

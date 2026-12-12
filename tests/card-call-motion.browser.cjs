@@ -28,7 +28,7 @@ const fs = require('node:fs');
         for (const [state, tone, label, effect] of [
             ['dialing', 'dialing', 'Discando', 'call-dial-progress'],
             ['ringing', 'ringing', 'Tocando', 'call-ring-pulse'],
-            ['answered', 'busy', 'chamadas observadas', 'none'],
+            ['answered', 'busy', '^1 chamada observada$', 'none'],
             ['idle', 'busy', 'Em uso', 'none']
         ]) {
             const card = await load(state);
