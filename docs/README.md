@@ -17,6 +17,7 @@ When a dated activity report conflicts with it, the system overview wins.
 | Errors, sources and blocked supervision | [Error diagnostics](error-diagnostics.md) |
 | Permission problems → Hermes support chat | [Support chat](support-chat.md) |
 | Listen and Whisper | [Board supervision](board-supervision.md) |
+| Customer guide (PT-BR): live view, listen, whisper | [Customer guide](customer-guide.md) |
 | Calls versus channel legs | [Call correlation](call-channel-correlation.md) |
 | Remembered resources | [Retained resources](retained-resources.md) |
 | ACD queue projection | [ACD board integration](acd-board-integration.md) |
