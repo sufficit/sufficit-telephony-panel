@@ -35,7 +35,7 @@ call records remain separate from operational monitoring.
 
 ```mermaid
 flowchart LR
-    PBX[Google / Eveo / Apoint PBXs] --> AMI[AMI Events collector]
+    PBX[Google / Eveo / Eveo Alpha / Apoint PBXs] --> AMI[AMI Events collector]
     PBX --> ACD[ACD controllers]
     AMI -->|one private gRPC stream| Panel[Telephony Panel]
     ACD -->|fixed read-only snapshots| Panel
@@ -65,7 +65,7 @@ flowchart LR
 - Customer projections expose only rows owned by the selected context: calls need the tenant
   AccountCode; extension status (no AccountCode) is attributed only by exact match with the
   context's own catalogued extensions.
-- Manager fleet visibility does not make visual filters into permissions. Each
+- Manager visibility across PBX nodes does not make visual filters into permissions. Each
   supervision request is authorized again against a fresh concrete target.
 - Upstream keys live in protected server files and never in Git, browser responses,
   URLs or logs. Sign-in outcomes are logged by Identity subject only.
@@ -89,7 +89,10 @@ denial in production and real Whisper audio still need explicit acceptance evide
 | `/login`, `/logout` | Authentication entry/exit |
 | `/support/denied` | Support-chat context for a denied sign-in (protected 10-minute cookie only) |
 | `/health` | Service health |
-| `/api/fleet` | Manager-protected fleet snapshot |
+| `/api/pbx-nodes` | Current metrics and alerts for PBX servers (managers only). `/api/fleet` is a compatibility alias. |
+
+The monitoring service identifies PBX series with the PromQL label `fleet="sufficit-pbx"`.
+PJSIP registrations come from the telephony API. Both sources use the same PBX node identifiers.
 
 All stable filters update the URL so a view can be refreshed or shared. The
 canonical company/context key is `contextid`, never `company`. Context, node,
@@ -114,8 +117,10 @@ audible browser alerts are local and opt-in.
 
 ## Observation model
 
-The three PBXs are sources of evidence, not separate products. The default manager
-view combines Apoint, Eveo and Google. A source filter is available for diagnostics.
+The manager view combines Apoint, Eveo, Eveo Alpha and Google. The source filter
+keeps each PBX separate. The short name `eveo-alpha` and its full host name map to
+`eveo-alpha-voip`. Infrastructure charts use this same identifier. AMI events and
+operational samples have independent health checks. Missing samples stay unavailable.
 
 Stable resources are unified by resource identity inside a context. The same name
 in different contexts is never merged. The UI does not create one copy of every

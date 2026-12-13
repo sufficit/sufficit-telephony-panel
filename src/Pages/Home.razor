@@ -6,7 +6,7 @@
 @using Sufficit.Telephony.Panel.Security
 @implements IAsyncDisposable
 @inject PanelAccess Access
-@inject FleetMetrics Metrics
+@inject PbxNodeMetrics Metrics
 @inject IJSRuntime JS
 @inject IWebHostEnvironment Environment
 @inject NavigationManager Navigation
@@ -75,7 +75,7 @@
     else if (!Allowed)
     {
         <section class="entry">
-            <div><h1>@Text["Telephony under observation."]</h1><p>@Text["An operational view of the Apoint, Eveo and Google PBXs. Connection, load and history together, with the source and age of each reading."]</p>
+            <div><h1>@Text["Telephony under observation."]</h1><p>@Text["Monitor each PBX in real time. Connection, load and history together, with the source and age of each reading."]</p>
             <SUIButton Href="@LoginUrl" Target="@(HermesEmbed ? "_blank" : null)" Rel="@(HermesEmbed ? "noopener" : null)" VariantValue="SUIVariant.Filled">@Text["Sign in with Sufficit Identity"]</SUIButton></div>
             <aside><h2>@Text["Authorized access"]</h2><p>@Text["Sign in to view your authorized contexts. Permissions are checked on the server."]</p>
             @if (LoginDenied) { <SUIAlert ToneValue="SUITone.Warning">@Text["Your Sufficit account signed in, but it has no access to the Telephony Panel. Ask a manager to grant access, or sign in with another account."]</SUIAlert>
@@ -98,7 +98,7 @@
         else
         {
         <section class="heading">
-            <div><h1>@Text["Infrastructure and history"]</h1><p class="muted">@Text["Three PBXs. One clear infrastructure view."]</p></div>
+            <div><h1>@Text["Infrastructure and history"]</h1><p class="muted">@Text["Check connectivity, load and history for each PBX."]</p></div>
             <div class="tools">
                 <SUIButton OnClick="ToggleSound" VariantValue="SUIVariant.Outlined">@(Sound ? Text["Mute alerts"] : Text["Enable sounds"])</SUIButton>
                 <SUIButton OnClick="Refresh" Disabled="Busy" VariantValue="SUIVariant.Filled" StartIcon="@SUIIcons.Refresh">@Text["Refresh"]</SUIButton>
@@ -107,8 +107,8 @@
         <div class="freshness" role="status"><span class="pulse @(Busy ? "reading" : "")"></span><span>@(Busy ? Text["Querying the exchange…"] : Text["Automatically refreshed every 30 seconds"])</span><span class="muted">@(Snapshot is null ? Text["Waiting for the first reading"] : Text.Format("Query: {0}", Snapshot.FetchedAt.ToLocalTime().ToString("T", Text.Culture)))</span></div>
         @if (Snapshot?.Error is not null) { <SUIAlert ToneValue="SUITone.Danger">@Text.Observed(Snapshot.Error)</SUIAlert> }
         <div class="operations">
-            <section class="fleet" aria-labelledby="fleet-heading">
-                <h2 id="fleet-heading">@Text["Servers"]</h2>
+            <section class="pbx-nodes" aria-labelledby="pbx-nodes-heading">
+                <h2 id="pbx-nodes-heading">@Text["PBX servers"]</h2>
                 <p class="muted">@Text["Select a server to inspect its reading."]</p>
                 @foreach (var item in Snapshot?.Nodes ?? [])
                 {
@@ -118,7 +118,7 @@
                         <span class="node-number">@Number(item.Calls)<small>@Text["calls on this node"]</small></span>
                     </button>
                 }
-                <div class="fleet-note"><p>@Text["A call between servers may appear on multiple nodes. Values are not added as unique customers."]</p></div>
+                <div class="pbx-nodes-note"><p>@Text["A call between servers may appear on multiple nodes. Values are not added as unique customers."]</p></div>
             </section>
             <section class="detail" @key="Selected" aria-labelledby="detail-heading">
                 @if (Current is { } node)
@@ -186,7 +186,7 @@
     private bool Ready, Allowed, Busy, Sound, Dark, Preview, HistoryBusy;
     private string Selected = "apoint-voip", Metric = "calls";
     private int Hours = 1;
-    private FleetSnapshot? Snapshot;
+    private PbxNodesSnapshot? Snapshot;
     private bool Manager;
     private string UserName = "";
     private bool Impersonating;
@@ -315,8 +315,8 @@
         "PbxAmiReconnectChurn" => Text["Frequent AMI reconnections"], "PbxOperationalScrapeUnavailable" => Text["Operational collection unavailable"],
         "PbxOperationalSampleInvalid" => Text["Invalid or stale operational sample"], "PbxTaskprocessorHighWater" => Text["Internal queue at capacity"], _ => name
     };
-    private static FleetSnapshot PreviewSnapshot() => new(DateTimeOffset.UtcNow,
-        FleetMetrics.NodeIds.Select((id, i) => new NodeSnapshot(id, new[] { "Apoint", "Eveo", "Google" }[i], true, true, 12, 18 + i * 31, 36 + i * 62, (410 + i * 330) * 1048576, 84 + i * 20, 0, 0, 0, null, DateTimeOffset.UtcNow.AddSeconds(-12))).ToArray(), [], null);
+    private static PbxNodesSnapshot PreviewSnapshot() => new(DateTimeOffset.UtcNow,
+        PbxNodes.Ids.Select((id, i) => new NodeSnapshot(id, PbxNodes.DisplayName(id), true, true, 12, 18 + i * 31, 36 + i * 62, (410 + i * 330) * 1048576, 84 + i * 20, 0, 0, 0, null, DateTimeOffset.UtcNow.AddSeconds(-12))).ToArray(), [], null);
     private void LanguageChanged() => _ = InvokeAsync(StateHasChanged);
     // The three areas share this component, so a client-side navigation must reload what the new area needs.
     private void AreaChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs args) => _ = InvokeAsync(async () =>

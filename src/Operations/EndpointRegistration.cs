@@ -13,7 +13,7 @@ public sealed record EndpointRegistration(Guid ContextId, Guid EndpointId, strin
     public string PeerKey => $"PJSIP/{DeviceId}";
     public ObservedResource Row(DateTimeOffset now)
     {
-        var node = Node is "google" or "eveo" or "apoint" ? Node + "-voip" : Node;
+        var node = PbxNodes.NormalizeId(Node);
         return new($"registration|{node}|{DeviceId}", node, "peer", PeerKey, "Registered", null, null,
             ContextId.ToString("N"), ObservedAt, ObservedAt,
             new Dictionary<string, string> { ["source"] = "pjsip-registration", ["address"] = Address ?? "",

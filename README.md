@@ -22,7 +22,7 @@ schedules) stays in Sufficit Blazor. See
 stages and registration diagnostics are available at `/queues`.
 
 - Only users with the current Sufficit Identity `manager` role.
-- Three PBXs: Apoint, Eveo and Google, using already deployed central collectors.
+- The central collectors monitor Apoint, Eveo, Eveo Alpha and Google independently.
 - Per-node calls/channels, Asterisk RSS, AMI connectivity and internal work queues.
 - Bounded 1/6/24-hour history, explicit unavailable/stale states, local opt-in sound.
 - Light/dark SUI themes, responsive view, reduced-motion support.

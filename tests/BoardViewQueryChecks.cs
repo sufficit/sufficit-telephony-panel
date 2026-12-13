@@ -21,7 +21,7 @@ internal static class BoardViewQueryChecks
         check(BoardViewQuery.Parse("https://panel.example/?q=" + new string('x', 300)).Text.Length == 100, "URL text bounded");
         check(defaults.Parameters().Values.All(v => v is null), "Defaults omitted from shared URL");
         check(PanelReturnUrl.Validate("/mesa?q=Hugo&text=peers", "") == "/mesa?q=Hugo&text=peers", "Login returns to shared filters");
-        foreach (var url in new[] { "//evil.test", "/\\evil.test", "https://evil.test", "/api/fleet", "/mesa\n" })
+        foreach (var url in new[] { "//evil.test", "/\\evil.test", "https://evil.test", "/api/pbx-nodes", "/mesa\n" })
             check(PanelReturnUrl.Validate(url, "") == "/", "Reject external or unsafe login return");
     }
 }

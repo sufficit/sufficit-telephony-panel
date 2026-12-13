@@ -205,7 +205,7 @@ the operator, never a pasted secret. Do not reuse the previous one-time token.
 
 `dotnet run --project tests/Panel.Tests.csproj`
 `GET /health` reports process availability, NOT upstream health (old path redirects).
-Anonymous `/telephony-panel/api/fleet` must return 401; ordinary users cannot read
-fleet metrics. Real manager login must be checked after Identity provisioning.
+Anonymous requests to `/api/pbx-nodes` must return 401. Reading PBX node metrics
+requires manager access. Real manager login must be checked after Identity provisioning.
 Development-only `/?preview=true` renders clearly marked synthetic data; it cannot
 be enabled by a query string in Production.

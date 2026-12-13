@@ -12,6 +12,8 @@ static class EndpointRegistrationChecks
         var registration = new EndpointRegistration(context, id, "0004756200", "6200", "google", now, now.AddMinutes(10), "192.0.2.1", "SIP PBX");
         var card = new EventsPanelCardInfo { Kind = EventsPanelCardKind.PEER, Label = "6200", Channels = ["^SIP/0004756200"] };
         var row = registration.Row(now);
+        foreach (var alias in new[] { "eveo-alpha", "eveo-alpha-voip", "eveo-alpha-voip.sufficit.com.br" })
+            check((registration with { Node = alias }).Row(now).Node == "eveo-alpha-voip", "Alpha aliases match AMI");
         check(!AuthorizedObservation.Create([card], [row], context).Rows.Any(), "Reproduces missing GUID PJSIP registration on legacy SIP card");
         var cards = EndpointRegistration.Attach([card], [registration]);
         var observation = AuthorizedObservation.Create(cards, [row], context);

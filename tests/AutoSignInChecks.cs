@@ -22,7 +22,7 @@ internal static class AutoSignInChecks
         check(!AutoSignIn.Applies(Request("/", "?login=failed"), false) && !AutoSignIn.Applies(Request("/", "?login=denied"), false), "Sign-in outcomes stay visible (no loop)");
         check(!AutoSignIn.Applies(Request("/", "?signedout=1"), false), "Page after logout stays visible");
         check(!AutoSignIn.Applies(Request("/", "?preview=true"), false), "Preview fixtures are not redirected");
-        check(!AutoSignIn.Applies(Request("/api/fleet"), false) && !AutoSignIn.Applies(Request("/_blazor"), false), "APIs and transport are not redirected");
+        check(!AutoSignIn.Applies(Request("/api/pbx-nodes"), false) && !AutoSignIn.Applies(Request("/_blazor"), false), "APIs and transport are not redirected");
         check(!AutoSignIn.Applies(Request("/queues", "", "application/json"), false), "Non-document requests are not redirected");
         check(!AutoSignIn.Applies(Request("/queues", "", method: "POST"), false), "Only GET navigations");
         var login = AutoSignIn.LoginPath(Request("/queues", "?contextid=2b82363a32334b6ab5caf70be3e12006&queueid=0b48"), "");

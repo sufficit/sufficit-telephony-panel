@@ -48,15 +48,16 @@ for path in (
     assert 'sufficit.com.br' not in headers.get('Content-Security-Policy', ''), path
 
 # Anonymous API requests must work offline, without starting an OIDC challenge.
-for path, request_headers in (
-    ('/api/fleet', {'Accept': 'application/json'}),
-    (embedded.replace('/board', '/api/fleet'), {'Sec-Fetch-Dest': 'iframe'}),
-    ('/api/fleet', {'Cookie': '__Host-Sufficit.Telephony.Panel=expired'}),
-):
-    status, headers, _ = request(path, **request_headers)
-    assert status == 401, (path, status)
-    assert 'Location' not in headers and 'Set-Cookie' not in headers, path
-    assert headers.get('X-Frame-Options') == 'DENY', path
-    assert 'sufficit.com.br' not in headers.get('Content-Security-Policy', ''), path
+for endpoint in ('/api/pbx-nodes', '/api/fleet'):
+    for path, request_headers in (
+        (endpoint, {'Accept': 'application/json'}),
+        (embedded.replace('/board', endpoint), {'Sec-Fetch-Dest': 'iframe'}),
+        (endpoint, {'Cookie': '__Host-Sufficit.Telephony.Panel=expired'}),
+    ):
+        status, headers, _ = request(path, **request_headers)
+        assert status == 401, (path, status)
+        assert 'Location' not in headers and 'Set-Cookie' not in headers, path
+        assert headers.get('X-Frame-Options') == 'DENY', path
+        assert 'sufficit.com.br' not in headers.get('Content-Security-Policy', ''), path
 
 print('PASS: sign-in navigation, scoped Hermes iframe headers and anonymous API denial')

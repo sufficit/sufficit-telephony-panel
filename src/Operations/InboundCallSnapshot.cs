@@ -14,8 +14,7 @@ public sealed record InboundCallSnapshot(Guid ContextId, Guid DidId, string Node
     public bool Fresh(DateTimeOffset now) => ObservedAt >= now.AddSeconds(-8) && ObservedAt <= now.AddSeconds(2);
     public ObservedResource Row()
     {
-        var node = Node.EndsWith(".sufficit.com.br", StringComparison.Ordinal) ? Node[..^".sufficit.com.br".Length] : Node;
-        if (node is "google" or "eveo" or "apoint") node += "-voip";
+        var node = PbxNodes.NormalizeId(Node);
         return new($"{node}|call|{Channel}", node, "call", Channel, State, Caller, Destination,
             ContextId.ToString("N"), ObservedAt, ObservedAt, new Dictionary<string,string> {
                 ["source"] = "did-inbound", ["didid"] = DidId.ToString("N"),

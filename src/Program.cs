@@ -64,7 +64,7 @@ builder.Services.AddHttpClient("metrics", client =>
         catch { socket.Dispose(); throw; }
     }
 });
-builder.Services.AddSingleton<FleetMetrics>();
+builder.Services.AddSingleton<PbxNodeMetrics>();
 builder.Services.AddScoped<PanelAccess>();
 builder.Services.AddHttpClient("operations", client =>
 {
@@ -304,10 +304,13 @@ app.MapPost("/logout", async (HttpContext ctx) =>
     // ?signedout=1 keeps the landing page instead of starting a new automatic sign-in.
     return Results.LocalRedirect(pathBase + "/?signedout=1");
 });
-app.MapGet("/api/fleet", async (HttpContext ctx, PanelSessions sessions, FleetMetrics metrics) =>
+var pbxNodeApi = app.MapGroup("/api").RequireAuthorization("manager");
+pbxNodeApi.MapGet("/pbx-nodes", ReadPbxNodes);
+pbxNodeApi.MapGet("/fleet", ReadPbxNodes); // Compatibility with the original PBX metrics URL.
+static async Task<IResult> ReadPbxNodes(HttpContext ctx, PanelSessions sessions, PbxNodeMetrics metrics) =>
     await sessions.IsManagerAsync(ctx.User, ctx.RequestAborted)
-        ? Results.Ok(await metrics.ReadAsync(ctx.RequestAborted)) : Results.StatusCode(403))
-    .RequireAuthorization("manager");
+        ? Results.Ok(await metrics.ReadAsync(ctx.RequestAborted)) : Results.StatusCode(403);
+
 // "Entrar como": a manager opens the panel as a real customer person (Identity impersonation token, 30 minutes).
 app.MapGet("/impersonate", async (HttpContext ctx, PanelSessions sessions, PanelImpersonation impersonation) =>
 {

@@ -41,7 +41,7 @@ attributed to the **selected** context only when the key exactly equals one of t
 extension cards (anchored literal `^SIP/<title>`; extension titles are globally unique in the portal
 registry). Wildcards, alternations, unanchored display patterns, trunks, calls and foreign
 AccountCodes never qualify, and nothing is attributed without a selected context. Contextual
-snapshots are validated and filtered. Customers cannot read fleet diagnostics or
+snapshots are validated and filtered. Customers cannot read PBX infrastructure diagnostics or
 shared manager board rules, or modify shared rules/inventory. Same-named endpoints
 in different authorized contexts retain distinct card identities.
 

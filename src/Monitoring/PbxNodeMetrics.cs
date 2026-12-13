@@ -5,13 +5,15 @@ using System.Text.Json;
 namespace Sufficit.Telephony.Panel.Monitoring;
 
 /// <summary>Fixed queries, fixed node set and shared bounded caches; never accepts arbitrary PromQL.</summary>
-public sealed class FleetMetrics(IHttpClientFactory clients, IConfiguration configuration) : IDisposable
+public sealed class PbxNodeMetrics(IHttpClientFactory clients, IConfiguration configuration) : IDisposable
 {
-    public static readonly string[] NodeIds = ["apoint-voip", "eveo-voip", "google-voip"];
+    // The monitoring provider labels its PBX series with this PromQL matcher.
+    private const string PbxLabelMatcher = "fleet=\"sufficit-pbx\"";
+
     private readonly SemaphoreSlim gate = new(1, 1);
-    private FleetSnapshot? last;
+    private PbxNodesSnapshot? last;
     private readonly Dictionary<string, (DateTimeOffset At, HistorySeries Series)> histories = new();
-    public async Task<FleetSnapshot> ReadAsync(CancellationToken ct)
+    public async Task<PbxNodesSnapshot> ReadAsync(CancellationToken ct)
     {
         await gate.WaitAsync(ct);
         try
@@ -19,12 +21,12 @@ public sealed class FleetMetrics(IHttpClientFactory clients, IConfiguration conf
             if (last is not null && DateTimeOffset.UtcNow - last.FetchedAt < TimeSpan.FromSeconds(15)) return last;
             try
             {
-                using var json = await QueryAsync("query", "{__name__=~\"sufficit_pbx_.*|sufficit_ami_observation_up|ALERTS\",fleet=\"sufficit-pbx\"}", "", ct);
+                using var json = await QueryAsync("query", $"{{__name__=~\"sufficit_pbx_.*|sufficit_ami_observation_up|ALERTS\",{PbxLabelMatcher}}}", "", ct);
                 last = Parse(json.RootElement, DateTimeOffset.UtcNow);
             }
             catch (Exception error) when (error is HttpRequestException or IOException or JsonException or OperationCanceledException or InvalidOperationException or KeyNotFoundException or ArgumentOutOfRangeException)
             {
-                last = new(DateTimeOffset.UtcNow, NodeIds.Select(id => EmptyNode(id)).ToArray(), [],
+                last = new(DateTimeOffset.UtcNow, PbxNodes.Ids.Select(id => EmptyNode(id)).ToArray(), [],
                     "Não foi possível consultar a central de monitoramento. Os valores atuais estão indisponíveis; tente atualizar.");
             }
             return last;
@@ -33,7 +35,7 @@ public sealed class FleetMetrics(IHttpClientFactory clients, IConfiguration conf
     }
     public async Task<HistorySeries> HistoryAsync(string node, string metric, int hours, CancellationToken ct)
     {
-        if (!NodeIds.Contains(node) || hours is not (1 or 6 or 24)
+        if (!PbxNodes.Contains(node) || hours is not (1 or 6 or 24)
             || metric is not ("calls" or "memory" or "work")) throw new ArgumentException("Unsupported history selection.");
         var key = $"{node}/{metric}/{hours}";
         await gate.WaitAsync(ct);
@@ -42,8 +44,8 @@ public sealed class FleetMetrics(IHttpClientFactory clients, IConfiguration conf
             if (histories.TryGetValue(key, out var cached) && DateTimeOffset.UtcNow - cached.At < TimeSpan.FromSeconds(30)) return cached.Series;
             var name = metric switch { "calls" => "active_calls", "memory" => "process_resident_bytes", _ => "taskprocessor_queued" };
             var end = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            // At most 361 points and 27 cache keys across every user and browser tab.
-            var query = $"sufficit_pbx_{name}{{node=\"{node}\",fleet=\"sufficit-pbx\"}}";
+            // At most 361 points per series, cached per PBX node, metric and time range.
+            var query = $"sufficit_pbx_{name}{{node=\"{node}\",{PbxLabelMatcher}}}";
             using var json = await QueryAsync("query_range", query, $"&start={end - hours * 3600}&end={end}&step={hours * 10}", ct);
             var result = json.RootElement.GetProperty("data").GetProperty("result");
             var points = new List<HistoryPoint>();
@@ -72,7 +74,7 @@ public sealed class FleetMetrics(IHttpClientFactory clients, IConfiguration conf
         if (document.RootElement.GetProperty("status").GetString() != "success") { document.Dispose(); throw new InvalidOperationException("Metrics query failed."); }
         return document;
     }
-    public static FleetSnapshot Parse(JsonElement root, DateTimeOffset now)
+    public static PbxNodesSnapshot Parse(JsonElement root, DateTimeOffset now)
     {
         var rows = root.GetProperty("data").GetProperty("result").EnumerateArray().ToArray();
         double? Read(string node, string name)
@@ -83,14 +85,14 @@ public sealed class FleetMetrics(IHttpClientFactory clients, IConfiguration conf
             if (now.ToUnixTimeSeconds() - value[0].GetDouble() > 140) return null;
             return double.TryParse(value[1].GetString(), CultureInfo.InvariantCulture, out var v) && double.IsFinite(v) ? v : null;
         }
-        var nodes = NodeIds.Select(id =>
+        var nodes = PbxNodes.Ids.Select(id =>
         {
             var timestamp = Read(id, "sufficit_pbx_sample_timestamp_seconds");
             var age = timestamp.HasValue ? now.ToUnixTimeSeconds() - timestamp.Value : (double?)null;
             var fresh = Read(id, "sufficit_pbx_collection_healthy") == 1 && age is >= 0 and <= 140;
             double? Value(string name) => fresh ? Read(id, "sufficit_pbx_" + name) : null;
             var ami = Read(id, "sufficit_ami_observation_up");
-            return new NodeSnapshot(id, Name(id), fresh, ami.HasValue ? ami == 1 : null, age,
+            return new NodeSnapshot(id, PbxNodes.DisplayName(id), fresh, ami.HasValue ? ami == 1 : null, age,
                 Value("active_calls"), Value("active_channels"), Value("process_resident_bytes"), Value("process_threads"),
                 Value("taskprocessor_queued"), Value("stasis_queued"), Value("taskprocessors_at_high_water"),
                 Value("process_start_timestamp_seconds"), timestamp.HasValue ? DateTimeOffset.FromUnixTimeSeconds((long)timestamp.Value) : null);
@@ -102,7 +104,6 @@ public sealed class FleetMetrics(IHttpClientFactory clients, IConfiguration conf
         return new(now, nodes, alerts, null);
     }
     private static string Label(JsonElement row, string label) => row.GetProperty("metric").TryGetProperty(label, out var v) ? v.GetString() ?? "" : "";
-    private static string Name(string id) => id.Split('-')[0] switch { "apoint" => "Apoint", "eveo" => "Eveo", _ => "Google" };
-    private static NodeSnapshot EmptyNode(string id) => new(id, Name(id), false, null, null, null, null, null, null, null, null, null, null, null);
+    private static NodeSnapshot EmptyNode(string id) => new(id, PbxNodes.DisplayName(id), false, null, null, null, null, null, null, null, null, null, null, null);
     public void Dispose() => gate.Dispose();
 }

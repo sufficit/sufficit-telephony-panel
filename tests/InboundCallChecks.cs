@@ -11,6 +11,8 @@ static class InboundCallChecks
         var incoming = new InboundCallSnapshot(context, did, "google-voip.sufficit.com.br", "SIP/provider-00000001",
             "1795123456.42", "1795123456.42", "Up", "caller", "6200", now);
         var row = incoming.Row();
+        foreach (var alias in new[] { "eveo-alpha", "eveo-alpha-voip", "eveo-alpha-voip.sufficit.com.br" })
+            check((incoming with { Node = alias }).Row().Node == "eveo-alpha-voip", "Alpha aliases match AMI");
         check(row.Node == "google-voip", "Inbound source uses the observed node identity");
         var view = AuthorizedObservation.Create([card], [row], context);
         var tile = OperatorTile.Create(view.Cards, view.ByCard).Single();
