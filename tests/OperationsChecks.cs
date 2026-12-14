@@ -33,6 +33,17 @@ public static class OperationsChecks
             check(legs.Single(r => r.Id == "mixed").Account is null, "Ambiguous calls never inherit a company");
             check(legs.Single(r => r.Id == "elsewhere").Account is null, "Inheritance never crosses servers");
             check(MonitorActionGuard.Allows(legs.Single(r => r.Id == "trunk"), company, true, now), "Inherited trunk leg becomes supervisable for managers");
+            EventsPanelCardInfo[] extension = [new() { Kind = EventsPanelCardKind.PEER, Channels = ["^SIP/0000286001(?:-|$)"] }];
+            check(MonitorTarget.BlockReason(legs, "trunk", company, extension, true, now) is null, "Server accepts the inherited trunk leg anchored by the company's extension card");
+            check(MonitorTarget.BlockReason(legs, "ext", company, extension, true, now) is null, "Server accepts the extension leg itself");
+            check(MonitorTarget.BlockReason(legs, "trunk", company, [], true, now) == "no-card", "A leg without any company card anchoring its call is rejected");
+            check(MonitorTarget.BlockReason(legs, "trunk", other, extension, true, now) == "guard", "Another company cannot supervise the inherited leg");
+            check(MonitorTarget.BlockReason(legs, "elsewhere", company, extension, true, now) == "guard", "A same-linkedid leg on another server is never anchored");
+            check(MonitorTarget.BlockReason(legs, "gone", company, extension, true, now) == "not-observed", "Ended call reports not-observed");
+            var raw = new[] { Leg("trunk", "SIP/IN-DATORA-000000a1", null, "L1"), Leg("ext", "SIP/0000286001-000000a2", company.ToString("N"), "L1") };
+            check(MonitorTarget.BlockReason(raw, "trunk", company, extension, true, now) == "guard", "Without manager inheritance the trunk leg stays blocked");
+            var foreign = new[] { Leg("trunk", "SIP/IN-DATORA-000000d1", company.ToString("N"), "L9"), Leg("ext", "SIP/0000286001-000000d2", other.ToString("N"), "L9") };
+            check(MonitorTarget.BlockReason(foreign, "trunk", company, extension, true, now) == "no-card", "An anchor leg of another company never authorizes");
         }
         check(!MonitorActionGuard.Allows(row, tenant, false, now.AddMinutes(30)), "A disconnected stream never authorizes an action");
         check(!MonitorActionGuard.Allows(row with { Key = "PJSIP/6007\r\nAction: Hangup" }, tenant, true, now), "Protocol injection rejected");

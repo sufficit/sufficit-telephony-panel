@@ -42,6 +42,13 @@ chamada SIP/PJSIP válido, empresa confirmada e coincidente, nó identificado,
 fluxo conectado e evento de no máximo trinta segundos. Permissões atuais e
 ramal preferido continuam necessários. Estado Down/Up não substitui essas provas.
 
+Na confirmação, `MonitorTarget` revalida no servidor as mesmas linhas exibidas:
+projeção AMI + chamadas de entrada (DID) e, para gestores, empresa herdada pelo
+`linkedid`. Uma perna sem card próprio (tronco, perna interna) só é aceita quando
+outra perna da mesma chamada, no mesmo servidor e da mesma empresa, corresponde a
+um card dela. A recusa registra `Channel supervision rejected: reason=...`
+(`not-observed`, `guard` ou `no-card`), sem canal, número ou empresa.
+
 Falha ao consultar o ramal preferido é distinta da ausência de configuração e
 possui referência própria; ela não derruba a observação central.
 Ouvir chama o ramal preferido. O navegador não recebe áudio e nenhuma chamada

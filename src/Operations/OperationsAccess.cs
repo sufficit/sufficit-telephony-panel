@@ -258,10 +258,21 @@ public sealed class OperationsAccess(AuthenticationStateProvider authentication,
             // Re-query tenant authorization before every mutation; UI selection is not authority.
             var cards = await api.Cards(token, context, ct);
             var supervisor = await api.Supervisor(token, ct) ?? throw new InvalidOperationException("Configure seu ramal preferido no portal antes de monitorar.");
-            var row = connection.Projection.Snapshot(DateTimeOffset.UtcNow).FirstOrDefault(x => x.Id == targetId);
-            if (row is null || !MonitorActionGuard.Allows(row, context, connection.Connected, DateTimeOffset.UtcNow)
-                || !cards.Any(card => LiveProjection.Matches(card, row)))
+            // Same rows the board displayed: DID inbound sources and, for managers, inherited call accounts.
+            var rows = connection.Connected ? connection.Projection.Snapshot(DateTimeOffset.UtcNow) : [];
+            InboundCallSource[] sources;
+            try { sources = await api.Inbound(token, context, ct); }
+            catch (HttpRequestException) { sources = []; } // the AMI projection alone still decides
+            rows = InboundCallSnapshot.Merge(rows, sources.Where(s => s.Fresh(DateTimeOffset.UtcNow)).SelectMany(s => s.Calls)
+                .Where(c => c.Fresh(DateTimeOffset.UtcNow)));
+            if (permissions.Manager) rows = AuthorizedObservation.InheritCallAccounts(rows);
+            var blocked = MonitorTarget.BlockReason(rows, targetId, context, cards, connection.Connected, DateTimeOffset.UtcNow);
+            if (blocked is not null)
+            {
+                logger.LogWarning("Channel supervision rejected: reason={Reason} manager={Manager}", blocked, permissions.Manager);
                 throw new InvalidOperationException("A chamada não tem confirmação recente, não pertence a este cliente ou já terminou. Aguarde um novo evento.");
+            }
+            var row = rows.First(x => x.Id == targetId);
             var channel = "PJSIP/wss-" + supervisor.Id.ToString("N");
             connection.LastAction = now;
             await api.Action(token, new TelephonyMonitorActionRequest
