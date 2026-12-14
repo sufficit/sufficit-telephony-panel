@@ -1,0 +1,18 @@
+[Unit]
+Description=Atualizar a lista privada de ramais em migração no Telephony Panel
+After=network-online.target
+ConditionPathExists=/mnt/sufficit/sufficit-servers/google-voip/config.json
+ConditionPathExists=/var/lib/sufficit-panel-migration/collect.py
+ConditionPathExists=/var/lib/sufficit-panel-migration/reference.xlsx
+
+[Service]
+Type=oneshot
+WorkingDirectory=/var/lib/sufficit-panel-migration
+ExecStart=/usr/bin/python3 -B /var/lib/sufficit-panel-migration/collect.py
+TimeoutStartSec=115
+UMask=0077
+Environment=HOME=/root
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes

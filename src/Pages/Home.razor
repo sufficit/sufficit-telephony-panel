@@ -100,6 +100,10 @@
         <section class="heading">
             <div><h1>@Text["Infrastructure and history"]</h1><p class="muted">@Text["Check connectivity, load and history for each PBX."]</p></div>
             <div class="tools">
+                @if (Manager && !Preview && !Impersonating)
+                {
+                    <a href="migration" data-enhance-nav="false">@Text["Extension migration"]</a>
+                }
                 <SUIButton OnClick="ToggleSound" VariantValue="SUIVariant.Outlined">@(Sound ? Text["Mute alerts"] : Text["Enable sounds"])</SUIButton>
                 <SUIButton OnClick="Refresh" Disabled="Busy" VariantValue="SUIVariant.Filled" StartIcon="@SUIIcons.Refresh">@Text["Refresh"]</SUIButton>
             </div>

@@ -40,7 +40,7 @@ public static class AutoSignIn
             context.Response.Cookies.Delete(LegacyAttemptCookie, new CookieOptions { Path = pathBase.Length > 0 ? pathBase : "/", Secure = true });
     }
 
-    private static readonly string[] Pages = ["/", "/board", "/queues", "/infrastructure", "/mesa"];
+    private static readonly string[] Pages = ["/", "/board", "/queues", "/infrastructure", "/migration", "/mesa"];
 
     public static bool Applies(HttpRequest request, bool authenticated)
     {

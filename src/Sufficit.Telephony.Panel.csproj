@@ -12,6 +12,7 @@
   <ItemGroup>
     <ProjectReference Include="../../sufficit-identity-client/authorization/Sufficit.Identity.Authorization.Client.csproj" />
     <EmbeddedResource Include="Localization/Portuguese.json" />
+    <EmbeddedResource Include="Migration/Index.html" />
     <ProjectReference Include="../../sufficit-ami-events/streaming/Sufficit.Telephony.Streaming.csproj" />
     <Content Remove="appsettings.*.json" />
     <None Include="appsettings.*.json" />

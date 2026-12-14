@@ -4,6 +4,38 @@
 and the decisions made during the internal pilot. Dated activity reports preserve
 historical evidence but do not override this guide.
 
+## Migração de ramais do Google para o Alpha
+
+Acesse [Migração de ramais](https://panel.sufficit.com.br/migration) pela tela de infraestrutura.
+A página e a leitura em `/api/migration` exigem a função `manager` e a autorização atual do
+Identity. A sessão de cliente por representação é recusada. O modo de demonstração não abre
+a lista. Apenas o modelo da página é incluído no binário. Nenhuma planilha, lista de nomes
+ou credencial de PABX deve ser gravada no diretório público.
+
+A seleção inicial inclui todos os ramais que precisam de conferência, exceto **Só Alpha**.
+O filtro **Todos os registros** também mostra esse grupo. Cada cartão conta o grupo completo.
+Confirme as chamadas e os aparelhos na planilha da equipe. Para consultar um código com
+zeros à esquerda, digite o código integral ou a parte do ramal.
+
+O [coletor de migração](../deploy/migration/collect.py) roda em `development` a cada cinco
+minutos pelo [timer](../deploy/migration/sufficit-panel-migration.timer) e pelo
+[serviço](../deploy/migration/sufficit-panel-migration.service). O serviço precisa do inventário
+local dos servidores, do acesso SSH já provisionado e da planilha original das 19h54 de
+13/12/2026 em `/var/lib/sufficit-panel-migration/reference.xlsx`. A planilha e o coletor
+ficam fora do site, em diretório privado do root. O hash fixa a referência dos 246 IDs.
+A comparação usa o estado SIP do Google, os contatos PJSIP vigentes e o cadastro por ID.
+Um resultado parcial ou uma correspondência SIP ambígua interrompe a publicação.
+
+O coletor substitui atomicamente `/var/lib/sufficit-telephony-panel/migration/current.json`
+em `eveo-apps` com modo `0640`, proprietário `root` e grupo `sufftelpanel`. A página consulta
+a última coleta a cada minuto. Após 15 minutos sem coleta válida, a API retorna HTTP 503.
+Verifique `systemctl status sufficit-panel-migration.timer` e
+`journalctl -u sufficit-panel-migration.service` no host de coleta. Para obter uma leitura
+imediata, execute `systemctl start sufficit-panel-migration.service` no mesmo host.
+
+Ao encerrar a migração, desative o timer no host de coleta, retire o link e as rotas
+na mesma publicação e trate os arquivos privados conforme a política de retenção.
+
 ## Product and ownership
 
 Sufficit Telephony Panel is the operational observability application (internal managers,

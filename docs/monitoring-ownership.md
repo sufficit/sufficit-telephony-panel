@@ -117,12 +117,12 @@ release pointer if its health fails; source configuration is independently manag
 The additional lab source drop-in is `deploy/70-acd-labs.conf`. Never publish its
 private key contents. No Google/Asterisk restart is required for this migration.
 
-Google diagnostics use `deploy/80-google-registration.conf`; its private key path
-is `/etc/sufficit/telephony-panel/google-registration-monitor.key`. The guarded
-`deploy/enable-google-registration.py` checks the authenticated fixed snapshot,
-denied writes/resources, and all three sources as the actual Panel Unix user before
-changing its drop-in. Only Panel restarts to load this configuration. On health
-failure the new drop-in is renamed and the previous source restored.
+The Google registration collector was retired on 13 December 2026. The Panel
+reads queue sources 1 (EVEO), 2 (Apoint) and 3 (EVEO Alpha). Leave source 0
+reserved for the retired configuration. Deploy `deploy/90-google-global-queue.conf`
+to filter out old Google settings. The earlier Google registration installer
+and its drop-in are historical. Keep the canonical endpoint registration feed
+enabled independently.
 
 ## Canonical PJSIP endpoint registration
 

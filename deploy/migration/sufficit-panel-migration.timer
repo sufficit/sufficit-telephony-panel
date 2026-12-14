@@ -1,0 +1,7 @@
+[Unit]
+Description=Coleta de ramais do Google e do Alpha para o painel
+[Timer]
+OnCalendar=*-*-* *:00/5:00
+AccuracySec=15s
+[Install]
+WantedBy=timers.target

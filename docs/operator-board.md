@@ -253,11 +253,11 @@ Ambos os endereços obedecem à mesma restrição de IP privado e credenciais lo
 protegidas. A ausência do par mantém o comportamento anterior. Escopo, cache,
 limites, validação e autorização não mudam.
 
-No Google, a fachada de registro na porta18190 não expõe o agregado global.
-O controlador18189 já o fornece. `deploy/90-google-global-queue.conf` direciona
-somente o agregado ao controlador, preservando os registros/diagnósticos na
-fachada e usando uma credencial de monitoramento existente. Essa correção exige
-somente atualização/reinício do painel, sem alteração do serviço Google.
+Desde 13/12/2026, o painel usa EVEO (1), Apoint (2) e EVEO Alpha (3).
+A fonte do Google foi retirada. O arquivo `deploy/90-google-global-queue.conf`
+elimina do ambiente da aplicação as variáveis antigas do índice 0. Manter esse
+índice reservado enquanto houver configurações legadas. A porta 18190 do Google
+foi desativada. A consulta de presença PJSIP via API continua independente.
 
 Em 13/11/2026, a leitura pelo usuário do serviço, com a DLL instalada e configuração
 efetiva, confirmou cobertura válida de todos os três nós: Google464 contextos e

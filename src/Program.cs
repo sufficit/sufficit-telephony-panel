@@ -304,6 +304,7 @@ app.MapPost("/logout", async (HttpContext ctx) =>
     // ?signedout=1 keeps the landing page instead of starting a new automatic sign-in.
     return Results.LocalRedirect(pathBase + "/?signedout=1");
 });
+Sufficit.Telephony.Panel.Migration.RegistrationMigration.Map(app);
 var pbxNodeApi = app.MapGroup("/api").RequireAuthorization("manager");
 pbxNodeApi.MapGet("/pbx-nodes", ReadPbxNodes);
 pbxNodeApi.MapGet("/fleet", ReadPbxNodes); // Compatibility with the original PBX metrics URL.

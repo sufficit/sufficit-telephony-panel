@@ -22,6 +22,7 @@ await QueueIdentityLookupChecks.Run(Check);
 SharedPrefixChecks.Run(Check);
 QueueDistributionChecks.Run(Check);
 AutoSignInChecks.Run(Check);
+await MigrationChecks.Run(Check);
 await SessionStoreChecks.Run(Check);
 RegistrationChecks.Run(Check);
 EndpointRegistrationChecks.Run(Check);
