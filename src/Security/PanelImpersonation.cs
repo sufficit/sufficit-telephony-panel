@@ -19,6 +19,21 @@ public sealed class PanelImpersonation(IHttpClientFactory clients, IConfiguratio
     private string Authority => (configuration["Panel:Impersonation:Authority"] is { Length: > 0 } a ? a : "https://identity.sufficit.com.br").TrimEnd('/');
     private string ClientId => configuration["Panel:Impersonation:ClientId"] is { Length: > 0 } id ? id : "sufficit-telephony-panel";
 
+    /// <summary>Identity refuses tokens whose sign-in (auth_time) is too old for impersonation.</summary>
+    public static bool NeedsFreshSignIn(string? refusal) =>
+        refusal?.Contains("Sign in again", StringComparison.OrdinalIgnoreCase) == true;
+
+    /// <summary>
+    /// Leaving the panel keeps the Identity session, so signing in again reuses the old auth_time. Ask Identity
+    /// for a new authentication (max_age=0) once and come back to the same "Entrar como"; reauth=1 stops loops.
+    /// </summary>
+    public static string? FreshSignInPath(string pathBase, string path, QueryString query)
+    {
+        if (Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(query.Value).ContainsKey("reauth")) return null;
+        var back = pathBase + path + query.Add("reauth", "1");
+        return pathBase + "/login?fresh=1&returnUrl=" + Uri.EscapeDataString(back);
+    }
+
     public sealed record Issued(string AccessToken, DateTimeOffset ExpiresAt, string? Name);
 
     /// <summary>The person's token, or the Identity refusal reason ("access_denied: ...") when refused.</summary>

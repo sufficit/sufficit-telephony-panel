@@ -276,7 +276,12 @@ app.MapGet("/login", async (HttpContext ctx) =>
         var returnUrl = ctx.Request.Query["returnUrl"].ToString();
         var safeReturn = PanelReturnUrl.Validate(returnUrl, pathBase);
         AutoSignIn.ClearAttempt(ctx, pathBase);
-        await ctx.ChallengeAsync("oidc", AutoSignIn.Challenge(safeReturn, ctx.Request.Query["automatic"] == "1"));
+        var challenge = AutoSignIn.Challenge(safeReturn, ctx.Request.Query["automatic"] == "1");
+        // fresh=1: a new Identity authentication (max_age=0), required by "Entrar como" for an old sign-in.
+        if (ctx.Request.Query["fresh"] == "1")
+            challenge = new Microsoft.AspNetCore.Authentication.OpenIdConnect.OpenIdConnectChallengeProperties(challenge.Items)
+                { RedirectUri = challenge.RedirectUri, MaxAge = TimeSpan.Zero };
+        await ctx.ChallengeAsync("oidc", challenge);
     }
     catch (Exception error) when (!ctx.Response.HasStarted && !ctx.RequestAborted.IsCancellationRequested)
     {
@@ -336,6 +341,9 @@ app.MapGet("/impersonate", async (HttpContext ctx, PanelSessions sessions, Panel
     var currentKey = ctx.User.FindFirst("panel_session")?.Value;
     if (managerToken is null || currentKey is null) return Results.Redirect(pathBase + "/login?returnUrl=" + Uri.EscapeDataString(pathBase + ctx.Request.Path + ctx.Request.QueryString));
     var (issued, refusal) = await impersonation.ExchangeAsync(managerToken, target, ctx.RequestAborted);
+    if (issued is null && PanelImpersonation.NeedsFreshSignIn(refusal)
+        && PanelImpersonation.FreshSignInPath(pathBase, ctx.Request.Path, ctx.Request.QueryString) is { } fresh)
+        return Results.Redirect(fresh);
     if (issued is null)
         return Results.Content(ImpersonationPage.Refused(refusal ?? "", pathBase), "text/html; charset=utf-8", statusCode: 403);
     // Reproduce first, then sign in: a person without panel access would be signed out on the next request.

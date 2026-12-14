@@ -11,7 +11,7 @@ public static class ImpersonationPage
         var hint = lower.StartsWith("self:") || lower.StartsWith("no_panel:") || lower.StartsWith("no_context:") || lower.StartsWith("not_manager:") || lower.StartsWith("already:") || lower.StartsWith("invalid_request:")
                 ? refusal[(refusal.IndexOf(':') + 1)..].Trim()
             : lower.Contains("second factor") ? "Entre de novo no painel usando o segundo fator e tente outra vez."
-            : lower.Contains("sign in again") ? "Seu login é antigo demais para isso. Saia, entre de novo e tente outra vez."
+            : lower.Contains("sign in again") ? "A Identity não renovou o seu login. Saia também da Identity (identity.sufficit.com.br), entre de novo e tente outra vez."
             : lower.Contains("may not impersonate") ? "Sua conta não tem a permissão identity.users.impersonate."
             : lower.Contains("cannot be impersonated") ? "Administradores, gestores e contas protegidas não podem ser usados."
             : lower.Contains("not found") || lower.Contains("cannot sign in") ? "A pessoa não existe ou está bloqueada para entrar."

@@ -48,5 +48,14 @@ internal static class AutoSignInChecks
         check(automatic.Response.StatusCode==200 && automatic.User.Identity?.IsAuthenticated!=true, "Loop marker never authenticates or grants access");
         check(AutoSignIn.Challenge("/board?contextid=x",true).RedirectUri=="/board?contextid=x", "OIDC state preserves the allowed original destination");
         check(PanelReturnUrl.Validate("/queues?contextid=x&queueid=y", "") == "/queues?contextid=x&queueid=y" && PanelReturnUrl.Validate("/infrastructure", "") == "/infrastructure", "Return URL allowlist covers queues and infrastructure");
+        var person = Guid.NewGuid();
+        var query = new QueryString($"?userid={person}&contextid=x");
+        var fresh = PanelImpersonation.FreshSignInPath("", "/impersonate", query);
+        check(PanelImpersonation.NeedsFreshSignIn("invalid_grant: Sign in again before impersonating.") && !PanelImpersonation.NeedsFreshSignIn("access_denied: x"),
+            "Only the Identity sign-in-age refusal asks for a new authentication");
+        check(fresh != null && fresh.StartsWith("/login?fresh=1&returnUrl=")
+            && PanelReturnUrl.Validate(Uri.UnescapeDataString(fresh[(fresh.IndexOf("returnUrl=") + 10)..]), "") == $"/impersonate?userid={person}&contextid=x&reauth=1",
+            "An old sign-in re-authenticates at Identity and returns to the same impersonation");
+        check(PanelImpersonation.FreshSignInPath("", "/impersonate", query.Add("reauth", "1")) == null, "Re-authentication is attempted once, never looped");
     }
 }
