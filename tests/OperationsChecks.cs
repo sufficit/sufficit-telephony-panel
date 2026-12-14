@@ -45,8 +45,7 @@ public static class OperationsChecks
             var foreign = new[] { Leg("trunk", "SIP/IN-DATORA-000000d1", company.ToString("N"), "L9"), Leg("ext", "SIP/0000286001-000000d2", other.ToString("N"), "L9") };
             check(MonitorTarget.BlockReason(foreign, "trunk", company, extension, true, now) == "no-card", "An anchor leg of another company never authorizes");
             var supervisor = Guid.NewGuid();
-            check(OperationsAccess.SupervisorChannel(supervisor, true) == $"Local/{supervisor:N}@sufficit-app-monitor-supervisor", "Managers are called on every device of their extension");
-            check(OperationsAccess.SupervisorChannel(supervisor, false) == $"PJSIP/wss-{supervisor:N}", "Customers keep the WebRTC line the API accepts");
+            check(OperationsAccess.SupervisorChannel(supervisor) == $"Local/{supervisor:N}@sufficit-app-monitor-supervisor", "Supervisors are called on every device of their extension");
         }
         check(!MonitorActionGuard.Allows(row, tenant, false, now.AddMinutes(30)), "A disconnected stream never authorizes an action");
         check(!MonitorActionGuard.Allows(row with { Key = "PJSIP/6007\r\nAction: Hangup" }, tenant, true, now), "Protocol injection rejected");

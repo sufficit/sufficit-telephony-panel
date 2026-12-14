@@ -148,12 +148,8 @@ public sealed class OperationsAccess(AuthenticationStateProvider authentication,
             .Select(x => (x.GetProperty("id").GetGuid(), x.TryGetProperty("title", out var title) ? title.GetString() ?? "Sem nome" : "Sem nome")).ToArray();
     }
     public async Task<(Guid Id, string Title)?> Supervisor(CancellationToken ct) => await api.Supervisor(await Token(ct), ct);
-    /// <summary>
-    /// Managers: every device of the preferred extension (SIP phone, WebRTC, legacy login, other node) via the
-    /// PBX supervisor context. Customers keep the WebRTC line until the API accepts that channel for them.
-    /// </summary>
-    public static string SupervisorChannel(Guid supervisor, bool manager) => manager
-        ? $"Local/{supervisor:N}@sufficit-app-monitor-supervisor" : "PJSIP/wss-" + supervisor.ToString("N");
+    /// <summary>Every device of the preferred extension (SIP phone, WebRTC, legacy login, other node), via the PBX supervisor context.</summary>
+    public static string SupervisorChannel(Guid supervisor) => $"Local/{supervisor:N}@sufficit-app-monitor-supervisor";
     public Task MonitorPrefix(string ruleId, TelephonyMonitorActionMode mode, CancellationToken ct) =>
         MonitorPrefix(prefixes.Get(ruleId), mode, ct);
 
@@ -193,7 +189,7 @@ public sealed class OperationsAccess(AuthenticationStateProvider authentication,
             await api.Action(token, new TelephonyMonitorActionRequest
             {
                 ContextId = rule.ContextId, Mode = mode, SupervisorExtension = "wss-" + supervisor.Id.ToString("N"),
-                SupervisorProtocol = "PJSIP", SupervisorChannel = SupervisorChannel(supervisor.Id, permissions.Manager),
+                SupervisorProtocol = "PJSIP", SupervisorChannel = SupervisorChannel(supervisor.Id),
                 TargetPeerKey = rule.Prefix, TargetChannelKey = null, Node = rule.Node, Timeout = 30000,
                 CallerId = "Sufficit Monitor"
             }, ct);
@@ -226,7 +222,7 @@ public sealed class OperationsAccess(AuthenticationStateProvider authentication,
             await api.Action(token, new TelephonyMonitorActionRequest
             {
                 ContextId = supervisorContext, Mode = mode, SupervisorExtension = "wss-" + supervisor.Id.ToString("N"),
-                SupervisorProtocol = "PJSIP", SupervisorChannel = SupervisorChannel(supervisor.Id, permissions.Manager),
+                SupervisorProtocol = "PJSIP", SupervisorChannel = SupervisorChannel(supervisor.Id),
                 TargetPeerKey = prefix, TargetChannelKey = null, Node = node, Timeout = 30000,
                 CallerId = "Sufficit Monitor"
             }, ct);
@@ -279,7 +275,7 @@ public sealed class OperationsAccess(AuthenticationStateProvider authentication,
                 throw new InvalidOperationException("A chamada não tem confirmação recente, não pertence a este cliente ou já terminou. Aguarde um novo evento.");
             }
             var row = rows.First(x => x.Id == targetId);
-            var channel = SupervisorChannel(supervisor.Id, permissions.Manager);
+            var channel = SupervisorChannel(supervisor.Id);
             connection.LastAction = now;
             await api.Action(token, new TelephonyMonitorActionRequest
             {
