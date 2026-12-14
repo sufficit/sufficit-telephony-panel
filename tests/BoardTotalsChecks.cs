@@ -14,6 +14,9 @@ static class BoardTotalsChecks
         var peers = new[] { busy, ringing, silent };
         check(BoardTotals.ActiveCalls(peers) == 3, "Extension calls count each channel once");
         check(BoardTotals.Reachable(peers) == 2, "Busy and ringing extensions count as reachable, cards without state do not");
+        var registered = new OperatorTile("p4", "6004", "eveo", EventsPanelCardKind.PEER,
+            [Row("PJSIP/6004", "peer", "Registered") with { Peer = new() { Registration = "registered", Reachability = "unqualified" } }]);
+        check(BoardTotals.Reachable([registered]) == 1, "Registered without qualify keeps counting as reachable");
 
         var trunk = new OperatorTile("t1", "operadora", "eveo", EventsPanelCardKind.TRUNK, [Row("PJSIP/trunk-01", "call"), Row("PJSIP/trunk-01", "call")]);
         check(BoardTotals.ActiveCalls([trunk]) == 1, "A channel repeated on the card counts once");

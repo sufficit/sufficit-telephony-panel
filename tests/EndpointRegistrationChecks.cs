@@ -20,7 +20,7 @@ static class EndpointRegistrationChecks
         check(cards.Length == 1 && observation.Rows.Length == 1, "Canonical registration attaches to existing SIP card without duplicate");
         check(row.Node == "google-voip" && row.Account == context.ToString("N"), "Registration carries proven tenant and telemetry node");
         check(row.Peer?.Registration == "registered" && row.Peer.Reachability == "unknown" && row.Peer.Device == "unknown", "Registration does not fabricate qualify or free state");
-        check(OperatorTile.Describe([row]).Tone == "online", "Idle PJSIP registration appears registered");
+        check(OperatorTile.Describe([row]).Tone == "registered", "Idle PJSIP registration appears registered, not qualify-confirmed");
         var browser = registration with { WebRtc = true };
         var deviceRows = EndpointRegistration.Merge([], [registration, browser], now);
         var deviceCards = EndpointRegistration.Attach([card], [browser, registration]);
@@ -36,7 +36,7 @@ static class EndpointRegistrationChecks
         var dual = AuthorizedObservation.Create(cards, [legacy, row], context);
         var tiles = OperatorTile.Create(dual.Cards, dual.ByCard);
         check(tiles.Select(tile => tile.Device).Order().SequenceEqual(["pjsip", "sip"])
-            && tiles.All(tile => tile.Status.Tone == "online" && tile.Peer?.Registration == "registered"),
+            && tiles.All(tile => tile.Status.Tone == (tile.Device == "sip" ? "online" : "registered") && tile.Peer?.Registration == "registered"),
             "One extension with active SIP and PJSIP contacts shows both technologies independently");
         check(registration.Current(now) && !registration.Current(now.AddSeconds(16)), "Registration snapshot freshness bounded independently of expiry");
         check(!(registration with { ExpiresAt = now }).Current(now), "Expired contact is not current");

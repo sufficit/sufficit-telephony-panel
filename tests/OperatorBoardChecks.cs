@@ -22,7 +22,12 @@ internal static class OperatorBoardChecks
         var ringing = calling with { State = "Ringing" };
         check(OperatorTile.Describe([calling, ringing]).Tone == "ringing", "Confirmed ringing wins over another dialing channel");
         check(OperatorTile.Describe([ringing with { State = "Up" }]).Tone == "busy", "Answer removes ringing motion");
-        check(OperatorTile.Describe([peer with { Peer = new() { Registration = "registered" } }]).Tone == "online", "Removing the channel restores registration state");
+        check(OperatorTile.Describe([peer with { Peer = new() { Registration = "registered" } }]).Tone == "registered", "Removing the channel restores registration state");
+        check(OperatorTile.Describe([peer with { Peer = new() { Registration = "registered", Reachability = "online" } }]) == ("online", "Alcançável no teste"),
+            "Registered and answering qualify is the confirmed state");
+        check(OperatorTile.Describe([peer with { Peer = new() { Registration = "registered", Reachability = "unqualified" } }]) == ("registered", "Registrado · sem qualify"),
+            "Registered with qualify off is distinct from confirmed reachability");
+        check(OperatorTile.Describe([peer with { Peer = new() { Reachability = "unqualified" } }]).Tone == "unknown", "Unqualified contact without registration is not presented as registered");
         check(OperatorTile.Describe([peer with { Kind = "call", State = "unknown" }]).Tone == "busy", "Unknown channel state does not invent a calling attempt");
         var dialingTile = new OperatorTile("dialing", "6007", "eveo", EventsPanelCardKind.PEER, [calling]);
         check(BoardTotals.Reachable([dialingTile]) == 1, "Dialing retains the existing reachable total");

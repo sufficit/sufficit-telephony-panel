@@ -110,7 +110,9 @@ public sealed record OperatorTile(string Id, string Title, string Node, EventsPa
         if (peer?.Reachability == "offline") return ("offline", "Sem resposta no teste");
         if (peer?.Registration == "unregistered") return ("offline", "Não registrado no evento");
         if (peer?.Reachability == "online") return ("online", "Alcançável no teste");
-        if (peer?.Registration == "registered") return ("online", "Registrado no evento");
+        // Registered without a qualify answer: the PBX has a contact but never confirmed the device responds.
+        if (peer?.Registration == "registered")
+            return ("registered", peer.Reachability == "unqualified" ? "Registrado · sem qualify" : "Registrado no evento");
         return ("unknown", "Sem informação de alcance");
     }
     /// <summary>pjsip, webrtc, sip or iax2 for extension tiles grouped by device; null for trunks, queues and older ids.</summary>

@@ -18,7 +18,7 @@ const fs = require('node:fs');
     assert(await toggle.isChecked(), 'Retention defaults on');
     assert.equal(await page.locator('.board-queues .board-tile').count(), 1);
     await page.getByRole('button', { name: 'Simular ausência de eventos', exact: true }).click();
-    await page.waitForFunction(() => document.querySelectorAll('.board-tile.tone-busy,.board-tile.tone-online,.board-tile.tone-offline,.board-tile.tone-ringing').length === 0);
+    await page.waitForFunction(() => document.querySelectorAll('.board-tile.tone-busy,.board-tile.tone-online,.board-tile.tone-registered,.board-tile.tone-offline,.board-tile.tone-ringing').length === 0);
     assert.equal(await page.locator('.board-grid .board-tile').count(), 75, 'Known endpoints remain without events');
     await assertPreviewTrunks(page);
     assert.equal(await page.locator('.board-queues .board-tile').count(), 1, 'Queue remains');

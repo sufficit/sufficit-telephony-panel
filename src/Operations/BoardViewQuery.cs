@@ -32,7 +32,7 @@ public sealed record BoardViewQuery
             ContextId = Guid.TryParse(context, out var id) && id != Guid.Empty ? id : null,
             Text = new string(text.Where(c => !char.IsControl(c)).Take(100).ToArray()),
             Node = node.Length is > 0 and <= 128 && !node.Any(char.IsControl) ? node : "all",
-            State = new[] { "online", "offline", "registered", "unregistered", "busy", "unknown" }.Contains(state) ? state : "all",
+            State = new[] { "online", "offline", "registered", "unqualified", "unregistered", "busy", "unknown" }.Contains(state) ? state : "all",
             TextKinds = scope == "none" ? [] : kinds.Length > 0 ? kinds : Kinds.ToArray(),
             Channels = Get("channels") == "true",
             Tab = new[] { "extensions", "calls", "channels", "trunks", "queues", "settings", "events" }.Contains(tab) ? tab : "board",

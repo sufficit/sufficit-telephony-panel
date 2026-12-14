@@ -102,6 +102,9 @@ public static class OperationsChecks
         peer = projection.Snapshot(now.AddSeconds(7)).Single(r => r.Key == "PJSIP/6007").Peer!;
         check(peer.Registration == "unregistered" && peer.LastRegisteredObservedAt == now, "Unregistration retains the last observed registration");
         check(new PeerEvidence().Apply("ContactStatusEvent", "Reachable", new Dictionary<string,string>(), now).Registration == "unknown", "Reachable static contact must not be presented as registered");
+        var unqualified = new PeerEvidence { Registration = "registered" }.Apply("ContactStatusEvent", "NonQualified", new Dictionary<string,string>(), now);
+        check(unqualified.Reachability == "unqualified" && unqualified.Registration == "registered" && unqualified.ReachabilityLabel == "Sem teste de alcance (qualify desligado)",
+            "NonQualified contact keeps registration and reports qualify off");
         projection.Clear();
         check(projection.Snapshot(now).Length == 0 && projection.LastEvent is null, "Reconnect clears the old projection");
         for (var i = 0; i < LiveProjection.Capacity + 1; i++) projection.Apply("eveo", "NewChannelEvent", Event("PJSIP/" + i), now);
