@@ -1,0 +1,194 @@
+@using Sufficit.Telephony.Panel.Operations
+@implements IDisposable
+@inject OperationsAccess Access
+@inject PanelDiagnostics Diagnostics
+@inject NavigationManager Navigation
+
+<section class="endpoint-contacts" aria-label="@Text["PJSIP contacts"]" aria-busy="@(Busy ? "true" : "false")">
+    <div class="contacts-toolbar">
+        <div role="status">
+            @if (Snapshot is { } snapshot)
+            {
+                <strong>@(snapshot.Contacts.Length == 1 ? Text["1 active registration"] : Text.Format("{0} active registrations", snapshot.Contacts.Length))</strong>
+                <div class="secondary">@Text.Format("Checked at {0}", Time(snapshot.CheckedAt))</div>
+            }
+            else if (Busy) { @Text["Loading contacts…"] }
+        </div>
+        <div class="contact-buttons">
+            <SUIButton OnClick="Refresh" Disabled="Busy" StartIcon="@SUIIcons.Refresh" VariantValue="SUIVariant.Text">@Text["Refresh"]</SUIButton>
+            @if (Snapshot is { CanDiscard: true, Contacts.Length: > 0 } active)
+            {
+                <SUIButton OnClick="() => Prepare(active.Contacts)" Disabled="@(Busy || Pending is not null)" ToneValue="SUITone.Danger" VariantValue="SUIVariant.Outlined">@Text["Discard all"]</SUIButton>
+            }
+        </div>
+    </div>
+    @if (CanDiscard && Pending is { } selected)
+    {
+        <div class="contact-confirm" role="group" aria-labelledby="discard-question">
+            <strong id="discard-question" tabindex="-1" @ref="Question">@(selected.Length == 1
+                ? Text.Format("Discard contact {0} from extension {1}?", Label(selected[0]), Extension)
+                : Text.Format("Discard all {0} listed contacts from extension {1}?", selected.Length, Extension))</strong>
+            <div>@Text["Affected devices must register again to receive calls."]</div>
+            <div class="contact-buttons">
+                <SUIButton OnClick="() => Pending = null" VariantValue="SUIVariant.Text">@Text["Cancel"]</SUIButton>
+                <SUIButton OnClick="Confirm" ToneValue="SUITone.Danger" VariantValue="SUIVariant.Filled">@Text["Confirm discard"]</SUIButton>
+            </div>
+        </div>
+    }
+    @if (Discarded > 0)
+    {
+        <div role="status"><SUIAlert ToneValue="SUITone.Success">@(Discarded == 1 ? Text["1 contact discarded."] : Text.Format("{0} contacts discarded.", Discarded))</SUIAlert></div>
+    }
+    @if (Warning is not null)
+    {
+        <div role="alert"><SUIAlert ToneValue="SUITone.Warning">@Text[Warning]</SUIAlert></div>
+    }
+    @if (LoadFailed)
+    {
+        <div role="alert"><SUIAlert ToneValue="SUITone.Warning">@Text["Could not load contacts. Refresh to try again."]</SUIAlert></div>
+    }
+    @if (Busy) { <SUIProgressLinear Indeterminate="true" aria-label="@Text["Updating contacts…"]" /> }
+    @if (Snapshot is { Contacts.Length: 0 })
+    {
+        <p class="monitor-empty">@Text["This extension has no active PJSIP contacts."]</p>
+    }
+    else if (Snapshot is { } data)
+    {
+        <p class="secondary">@Text["Contacts from all servers, including WebRTC. One device can have multiple registrations."]</p>
+        <SUITable T="EndpointContact" Items="data.Contacts" Dense="true" StackOnMobile="true" ColumnCount="@(CanDiscard ? 5 : 4)">
+            <HeaderContent>
+                <SUITh>@Text["Contact"]</SUITh>
+                <SUITh>@Text["Declared device"]</SUITh>
+                <SUITh>@Text["Server"]</SUITh>
+                <SUITh>@Text["Updated / expires"]</SUITh>
+                @if (CanDiscard) { <SUITh>@Text["Action"]</SUITh> }
+            </HeaderContent>
+            <RowTemplate Context="contact">
+                <SUITd DataLabel="@Text["Contact"]">
+                    <div><code>@(contact.Address ?? contact.Via ?? "—")</code></div>
+                    <div class="secondary"><code>@Reference(contact)</code></div>
+                    @if (contact.Via is { } via && contact.Address is not null && via != contact.Address)
+                    { <div class="secondary">Via <code>@via</code></div> }
+                </SUITd>
+                <SUITd DataLabel="@Text["Declared device"]">
+                    <div>@(string.IsNullOrWhiteSpace(contact.UserAgent) ? Text["Not reported"] : contact.UserAgent)</div>
+                    @if (!string.IsNullOrEmpty(contact.Login)) { <div class="secondary">Login <code>@contact.Login</code></div> }
+                </SUITd>
+                <SUITd DataLabel="@Text["Server"]">@(contact.Node ?? "—")</SUITd>
+                <SUITd DataLabel="@Text["Updated / expires"]">
+                    <div>@Time(contact.UpdatedAt)</div>
+                    <div class="secondary">@Text["Expires"] · @Time(contact.ExpiresAt)</div>
+                </SUITd>
+                @if (CanDiscard)
+                {
+                    <SUITd DataLabel="@Text["Action"]">
+                        <SUIButton OnClick="@(() => Prepare([contact]))" Disabled="@(Busy || Pending is not null)" ToneValue="SUITone.Danger"
+                            VariantValue="SUIVariant.Text" aria-label="@Text.Format("Discard contact {0}", Label(contact))">@Text["Discard"]</SUIButton>
+                    </SUITd>
+                }
+            </RowTemplate>
+        </SUITable>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public EndpointContactTarget Target { get; set; } = default!;
+    [Parameter, EditorRequired] public string Extension { get; set; } = "";
+    [Parameter] public bool Preview { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private EndpointContactSnapshot? Snapshot;
+    private bool CanDiscard => Snapshot?.CanDiscard == true;
+    private EndpointContact[]? Pending;
+    private ElementReference Question;
+    private int Discarded;
+    private bool Busy, LoadFailed, FocusQuestion;
+    private string? Warning;
+
+    protected override Task OnInitializedAsync() => Refresh();
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (FocusQuestion && Pending is not null)
+        {
+            FocusQuestion = false;
+            await Question.FocusAsync();
+        }
+    }
+
+    private string Time(DateTimeOffset value) => value.ToLocalTime().ToString("G", Text.Culture);
+    private static string Reference(EndpointContact c) => c.Line is { Length: > 0 } line ? $"line={line}" : $"#{c.Revision[..10]}";
+    private static string Label(EndpointContact c) => $"{c.Address ?? c.Via} · {Reference(c)} · {c.Node}";
+    private void Prepare(EndpointContact[] contacts)
+    {
+        if (!CanDiscard || Busy || Pending is not null) return;
+        Pending = contacts;
+        Warning = null;
+        Discarded = 0;
+        FocusQuestion = true;
+    }
+
+    private Task Refresh() => Update(null);
+    private Task Confirm() => CanDiscard && Pending is { Length: > 0 } contacts
+        ? Update(contacts.Select(c => c.Revision).ToArray()) : Task.CompletedTask;
+
+    private async Task Update(string[]? revisions)
+    {
+        if (Busy) return;
+        Busy = true;
+        Pending = null;
+        Discarded = 0;
+        Warning = null;
+        LoadFailed = false;
+        var ct = lifetime.Token;
+        try
+        {
+            if (revisions is not null)
+            {
+                try
+                {
+                    if (!Preview) await Access.DiscardContacts(Target, revisions, ct);
+                    Discarded = revisions.Length;
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    Warning = "You do not have permission to discard contacts for this extension.";
+                }
+                catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.Conflict)
+                {
+                    Warning = "The registration changed or expired. Nothing was discarded. Review the updated list.";
+                }
+                catch (Exception e) when (!ct.IsCancellationRequested)
+                {
+                    Diagnostics.Report(e, "discard-endpoint-contacts");
+                    Warning = "Discard could not be confirmed. Check the list before trying again.";
+                }
+            }
+            ct.ThrowIfCancellationRequested();
+            Snapshot = Preview ? PreviewContacts(revisions) : await Access.Contacts(Target, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (UnauthorizedAccessException)
+        {
+            Snapshot = null;
+            Warning = "You do not have permission to view contacts for this extension.";
+        }
+        catch (Exception e)
+        {
+            Diagnostics.Report(e, "read-endpoint-contacts");
+            Snapshot = null;
+            LoadFailed = true;
+        }
+        finally { Busy = false; }
+    }
+
+    private EndpointContactSnapshot PreviewContacts(string[]? revisions)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var contacts = Snapshot?.Contacts ?? Enumerable.Range(1, 3).Select(i =>
+            new EndpointContact(i.ToString("X64"), "demo6007", "eveo-voip", "203.0.113.8:5060", "192.0.2.8", 5060,
+                $"a4de70{i}", null, now.AddMinutes(-i), now.AddMinutes(10 - i))).ToArray();
+        return new(Target.ContextId, Target.EndpointId, now, contacts.Where(c => revisions?.Contains(c.Revision) != true).ToArray(),
+            CustomerAccessPreview.CanDiscardContacts(Navigation.Uri));
+    }
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

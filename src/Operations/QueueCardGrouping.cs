@@ -50,7 +50,7 @@ public static class QueueCardGrouping
         var nodes = members.Select(t => t.Node).Distinct(StringComparer.Ordinal).ToArray();
         return new(id, preferred.Title, nodes.Length == 1 ? nodes[0] : "", EventsPanelCardKind.QUEUE, rows)
         {
-            QueueSummary = summary,
+            ContextId = preferred.ContextId, QueueSummary = summary,
             Keys = members.SelectMany(t => t.Keys).Distinct(StringComparer.Ordinal).ToArray(),
             Flows = members.Where(BoardTotals.CurrentQueue).SelectMany(t => t.Flows).DistinctBy(f => f.Id).ToArray(),
             LastSeen = members.Max(t => t.Updated)

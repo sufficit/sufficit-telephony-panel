@@ -35,7 +35,7 @@ else
         <SUIButton OnClick="Reload" Disabled="Busy" VariantValue="SUIVariant.Text" StartIcon="@SUIIcons.Refresh">@Text["Reconnect and refresh"]</SUIButton>
         </div>
     </div>
-    @if (!Permissions.SingleContext.HasValue) { <ContextPicker Permissions="Permissions" Context="Context" ClientName="@ClientName" Busy="Busy" ClearDisabled="ActionBusy" @bind-SearchText="SearchText" Searched="Searched" Clients="Clients" Search="Search" Select="@(c => SelectClient(c.Id, c.Title))" Clear="ClearCompany" /> }
+    @ScopePickers
     @if (Busy) { <SUIProgressLinear Indeterminate="true" aria-label="@Text["Checking permissions and resources"]" /> }
     @if (Error is not null) { <SUIAlert ToneValue="SUITone.Danger">@Text.Observed(Error)@if (ReauthenticationSuggested) { <SUIButton Href="@SignInUrl" data-enhance-nav="false" VariantValue="SUIVariant.Text">@Text["Sign in again"]</SUIButton> }<ErrorDetails Diagnostic="Failure" /></SUIAlert> }
     @if (SearchError is not null) { <SUIAlert ToneValue="SUITone.Warning">@Text.Observed(SearchError)<ErrorDetails Diagnostic="SearchFailure" /></SUIAlert> }
@@ -45,7 +45,7 @@ else
     <div class="operations-scope">
         @if (Overflow || Observation.Limited) { <SUIAlert ToneValue="SUITone.Warning">@Text["Observation limit reached. Some resources may be missing. Reduce this customer's configured resource set or reconnect to start a new window."]</SUIAlert> }
         <nav class="live-tabs" aria-label="@Text["Resource type"]">
-            @foreach (var tab in Tabs.Where(t => (Context.HasValue || t.Key != "trunks") && t.Key is not ("settings" or "board"))) { <button type="button" class="@(Tab == tab.Key ? "active" : "")" aria-pressed="@(Tab == tab.Key)" @onclick="() => SetTab(tab.Key)">@(tab.Key == "extensions" && !Context.HasValue ? Text["Extensions and endpoints"] : tab.Label) <span>@(tab.Key == "queues" && (QueueLoading || QueueCoverageIncomplete) ? "—" : Count(tab.Key).ToString(Text.Culture))</span></button> }
+            @foreach (var tab in Tabs.Where(t => (Context.HasValue || RepresentativeId.HasValue || t.Key != "trunks") && t.Key is not ("settings" or "board"))) { <button type="button" class="@(Tab == tab.Key ? "active" : "")" aria-pressed="@(Tab == tab.Key)" @onclick="() => SetTab(tab.Key)">@(tab.Key == "extensions" && !Context.HasValue ? Text["Extensions and endpoints"] : tab.Label) <span>@(tab.Key == "queues" && (QueueLoading || QueueCoverageIncomplete) ? "—" : Count(tab.Key).ToString(Text.Culture))</span></button> }
         </nav>
         @if (Tab is not ("board" or "settings")) { @BoardFilters }
         @if (BoardError is not null) { <SUIAlert ToneValue="SUITone.Warning">@Text.Observed(BoardError)<ErrorDetails Diagnostic="BoardFailure" /></SUIAlert> }
@@ -111,7 +111,21 @@ else
                     var related = Related(card);
                     var callCount = related.Count(x => x.Kind == "call");
                     <details class="resource" @key="CardKey(card)">
-                        <summary><span class="resource-title">@card.Label <small>@(!Context.HasValue && card.Kind == EventsPanelCardKind.PEER ? Text["Endpoint · type not reported by event"] : KindLabel(card.Kind))</small></span><span class="resource-status">@ResourceSummary(related)</span><span class="resource-expand">@Text["Details"]</span></summary>
+                        <summary>
+                            <span class="resource-title">
+                                @card.Label
+                                @if (Portfolio is not null) { <small>@Company(Observation.CardContexts.GetValueOrDefault(card))</small> }
+                                @if (card.Kind == EventsPanelCardKind.PEER && OperatorTile.SipNumbers(related) is { Length: > 0 } codes)
+                                {
+                                    <small>SIP · @codes</small>
+                                }
+                                else
+                                {
+                                    <small>@(!Context.HasValue && card.Kind == EventsPanelCardKind.PEER ? Text["Endpoint · type not reported by event"] : KindLabel(card.Kind))</small>
+                                }
+                            </span>
+                            <span class="resource-status">@ResourceSummary(related)</span><span class="resource-expand">@Text["Details"]</span>
+                        </summary>
                         <div class="resource-body">
                             <p class="muted">@Text.Format("Identifiers: {0}. Resources shared across servers appear separately per node.", string.Join(" · ", card.Channels))</p>
                             @if (related.Length == 0) { <p>@Text["Waiting for events since connection. This resource may be in use without sending an event during this window."]</p> }
@@ -176,7 +190,47 @@ else
     </div>;
     [Parameter] public bool Dark { get; set; }
     [Parameter] public EventCallback ThemeChanged { get; set; }
-    private bool FiltersActive => Context.HasValue || Filter.Length > 0 || Node != "all" || StatusFilter != "all" || OnlyObservedChannels || TextKinds.Length != 3;
+    private RenderFragment ScopePickers => @<div class="scope-pickers">
+        @if (!Permissions.SingleContext.HasValue) { <ContextPicker Companies="Portfolio?.Companies" Permissions="Permissions" Context="Context" ClientName="@ClientName" Busy="Busy" ClearDisabled="ActionBusy" @bind-SearchText="SearchText" Searched="Searched" Clients="Clients" Search="Search" Select="@(c => SelectClient(c.Id, c.Title))" Clear="ClearCompany" /> }
+        @if (Permissions.Manager || OwnRepresentative.HasValue)
+        {
+            <details class="representative-filter" open="@(RepresentativeSearched || Portfolio is not null)">
+                <summary>@Text["Representative"] · @(Portfolio is { } active ? active.Companies[active.Id] : Text["Select portfolio"])</summary>
+                @if (Portfolio is { } selected)
+                {
+                    <div class="client-results">
+                        <strong>@(selected.Companies.Count == 2 ? Text["Representative and one customer"] : Text.Format("Representative and {0} customers", selected.Companies.Count - 1))</strong>
+                        <SUICopyToClipboard Text="@PortfolioLink(selected.Id)" SuccessMessage="@Text["Portfolio link copied"]">
+                            <SUIButton VariantValue="SUIVariant.Outlined" SizeValue="SUISize.Small">@Text["Copy portfolio link"]</SUIButton>
+                        </SUICopyToClipboard>
+                        @if (Permissions.Manager) { <SUIButton OnClick="ClearCompany" Disabled="Busy" VariantValue="SUIVariant.Text">@Text["Clear representative"]</SUIButton> }
+                    </div>
+                }
+                @if (Permissions.Manager)
+                {
+                    <div class="client-picker">
+                        <SUITextField TValue="string" Label="@Text["Representative name or ID"]" @bind-Value="RepresentativeSearch" Immediate="true" MaxLength="100" Disabled="Busy" />
+                        <SUIButton OnClick="SearchRepresentatives" Disabled="@(Busy || RepresentativeSearch.Trim().Length < 2)" VariantValue="SUIVariant.Outlined">@Text["Find representative"]</SUIButton>
+                    </div>
+                    @if (RepresentativeSearched)
+                    {
+                        <div class="client-results" role="status">
+                            @if (RepresentativeResults.Length == 0) { <p>@Text["No representatives found."]</p> }
+                            @foreach (var item in RepresentativeResults)
+                            {
+                                <SUIButton OnClick="() => SelectRepresentative(item.Id)" Disabled="Busy" VariantValue="SUIVariant.Outlined">@item.Title</SUIButton>
+                            }
+                        </div>
+                    }
+                }
+                else if (Portfolio is null && OwnRepresentative is { } own)
+                {
+                    <SUIButton OnClick="() => SelectRepresentative(own)" Disabled="Busy" VariantValue="SUIVariant.Outlined">@Text["My portfolio"]</SUIButton>
+                }
+            </details>
+        }
+    </div>;
+    private bool FiltersActive => RepresentativeId.HasValue || Context.HasValue || Filter.Length > 0 || Node != "all" || StatusFilter != "all" || OnlyObservedChannels || TextKinds.Length != 3;
     private bool ObservationWarning => !Connected || Error is not null || ObservationError is not null || QueueError is not null || InboundError is not null || BoardError is not null || InventoryError is not null || Overflow || Observation.Limited;
     private string NormalPanelUrl(string? tab = null) => Navigation.GetUriWithQueryParameters(Navigation.BaseUri, new Dictionary<string, object?>(CurrentQuery.Parameters()) { ["preview"] = Demo ? "true" : null, ["tab"] = tab });
     private RenderFragment FilterTrigger => @<SUIButton Class="@(FiltersActive || ObservationWarning ? "board-filter-trigger is-marked" : "board-filter-trigger")" VariantValue="SUIVariant.Text" SizeValue="SUISize.Small" StartIcon="@SUIIcons.Filter" popovertarget="board-options" aria-label="@Text["Board filters and options"]" title="@Text["Board filters and options"]">
@@ -187,7 +241,7 @@ else
         <div class="board-options-heading"><h2>@Text["Board filters and options"]</h2><SUIButton VariantValue="SUIVariant.Text" popovertarget="board-options" popovertargetaction="hide">@Text["Close filters"]</SUIButton></div>
         <p class="board-options-status @(ObservationWarning ? "warning" : "good")" role="status"><span class="status-dot"></span>@(Connected ? Text["Connected to the event stream"] : Text["Disconnected from events"])</p>
         @BoardFilters
-        @if (!Permissions.SingleContext.HasValue) { <ContextPicker Permissions="Permissions" Context="Context" ClientName="@ClientName" Busy="Busy" ClearDisabled="ActionBusy" @bind-SearchText="SearchText" Searched="Searched" Clients="Clients" Search="Search" Select="@(c => SelectClient(c.Id, c.Title))" Clear="ClearCompany" /> }
+        @ScopePickers
         @if (BoardPage) {
         <div class="board-options-actions"><LanguagePicker /><SUIButton OnClick="() => ThemeChanged.InvokeAsync()" VariantValue="SUIVariant.Text">@(Dark ? Text["Light theme"] : Text["Dark theme"])</SUIButton><SUIButton OnClick="ToggleFullscreen" VariantValue="SUIVariant.Text"><span class="fullscreen-enter">@Text["Full screen"]</span><span class="fullscreen-exit">@Text["Exit full screen"]</span></SUIButton></div> }
         @if (BoardPage) {
@@ -195,7 +249,7 @@ else
         else
         {
         <div class="board-options-actions"><SUIButton OnClick="ToggleFullscreen" VariantValue="SUIVariant.Text"><span class="fullscreen-enter">@Text["Full screen"]</span><span class="fullscreen-exit">@Text["Exit full screen"]</span></SUIButton><SUIButton OnClick="Reload" Disabled="Busy" VariantValue="SUIVariant.Text">@Text["Reconnect and refresh"]</SUIButton><SUIButton Href="@BoardUrl" target="_blank" rel="noopener" title="@Text["Opens in a new tab"]" VariantValue="SUIVariant.Text">@Text["Open dedicated board"]</SUIButton>@if (Permissions.Manager) { <SUIButton OnClick="@(() => SetTab("settings"))" VariantValue="SUIVariant.Text">@Text["Configure board"]</SUIButton> }</div>
-        @if (Permissions.Manager) { <RetentionControls Retain="BoardConfiguration.RetainSeenResources" RetainChanged="SetRetention" Disabled="@(Busy || InventoryBusy || Error is not null)" Busy="InventoryBusy" @bind-Confirming="ConfirmClearInventory" ScopeLabel="@(Context.HasValue ? Text["this company"] : Text["entire exchange"])" Error="@InventoryError" Failure="InventoryFailure" Message="@InventoryMessage" Clear="ClearInventory" Simulate="SimulateCallback" /> }
+        @if (Permissions.Manager && !RepresentativeId.HasValue) { <RetentionControls Retain="BoardConfiguration.RetainSeenResources" RetainChanged="SetRetention" Disabled="@(Busy || InventoryBusy || Error is not null)" Busy="InventoryBusy" @bind-Confirming="ConfirmClearInventory" ScopeLabel="@(Context.HasValue ? Text["this company"] : Text["entire exchange"])" Error="@InventoryError" Failure="InventoryFailure" Message="@InventoryMessage" Clear="ClearInventory" Simulate="SimulateCallback" /> }
         <details class="observation-details"><summary>@Text["Observation limits and timestamps"]</summary><ObservationNote Since="Since" LastEvent="LastEvent" /></details>
         }
         @foreach (var message in new[] { Error, SearchError, ObservationError, QueueError, InboundError, BoardError, InventoryError }.Where(m => m is not null)) { <SUIAlert ToneValue="SUITone.Warning">@Text.Observed(message!)</SUIAlert> }
@@ -211,7 +265,8 @@ else
     [CascadingParameter(Name = "PanelLanguage")] public string Language { get; set; } = "en";
     private RenderFragment BoardContent => @<div class="board-focus" id="board-focus">
             @DedicatedOptions
-            <OperatorBoard CanEndChannels="Permissions.Manager" SortQueuesByUtilization="@(Permissions.Manager && !Context.HasValue)" QueueLoading="QueueLoading" QueueCoverageIncomplete="QueueCoverageIncomplete" Compact="true" HeaderTools="FilterTrigger" Tiles="VisibleTiles" Central="@(!Context.HasValue && !Demo)" Selected="SelectedTileId" Select="SelectTile" Supervise="PrepareBoardSupervision" CanSupervise="CanSuperviseTile" CanContinuous="CanSuperviseContinuously" Page="Page" PageChanged="SetBoardPage" />
+            @if (Busy && RepresentativeId.HasValue) { <SUIProgressLinear Indeterminate="true" aria-label="@Text["Checking permissions and resources"]" /> }
+            <OperatorBoard Scope="@((Context, RepresentativeId, Filter, Node, StatusFilter, OnlyObservedChannels, string.Join(",", TextKinds)))" Portfolio="Portfolio" CanEndChannels="Permissions.Manager" SortQueuesByUtilization="@(Permissions.Manager && !Context.HasValue)" QueueLoading="QueueLoading" QueueCoverageIncomplete="QueueCoverageIncomplete" Compact="true" HeaderTools="FilterTrigger" Tiles="VisibleTiles" Central="@(!Context.HasValue && !RepresentativeId.HasValue && !Demo)" Selected="SelectedTileId" Select="SelectTile" Supervise="PrepareBoardSupervision" CanSupervise="CanSuperviseTile" CanContinuous="CanSuperviseContinuously" Page="Page" PageChanged="SetBoardPage" />
             @if (BoardAction is { } action)
             {
                 <BoardSupervisionDialog @key="action" Request="action" Context="Context" Connected="Connected" Demo="Demo" DemoEndpointResolution="DemoEndpointResolution" Supervisor="Supervisor" SupervisorFailure="SupervisorFailure" Manager="Permissions.Manager" Closed="() => BoardAction = null" Support="@(Support.Enabled ? EventCallback.Factory.Create(this, () => OpenBoardSupport(action.Tile)) : default)" />
@@ -219,9 +274,27 @@ else
             @if (SelectedTile is { } tile)
             {
                 <BoardResourceDialog Title="@(tile.Kind != EventsPanelCardKind.PEER ? tile.DisplayTitle : $"{tile.DisplayTitle} · {tile.Where}")" Closed="CloseTile">
-                    @ResourceDetails(tile)
-                    @ActionConfirmation
-                    @ActionResult
+                    @if (tile.ContextId is { } owner && Portfolio is not null)
+                    { <p class="muted">@Company(owner) · <bdi>@owner.ToString("N")</bdi></p> }
+                    @if (EndpointContactTarget.From(tile, Context) is { } target && Permissions.CanRead(target.ContextId))
+                    {
+                        <SUITabs @key="target" AriaLabel="@Text["Extension details"]" ActiveIndex="ResourceTab" ActiveIndexChanged="SetResourceTab">
+                            <SUITabPanel Text="@Text["Details"]">
+                                @ResourceDetails(tile)
+                                @ActionConfirmation
+                                @ActionResult
+                            </SUITabPanel>
+                            <SUITabPanel Text="@Text["PJSIP contacts"]">
+                                <EndpointContacts Target="target" Extension="@tile.DisplayTitle" Preview="Demo" />
+                            </SUITabPanel>
+                        </SUITabs>
+                    }
+                    else
+                    {
+                        @ResourceDetails(tile)
+                        @ActionConfirmation
+                        @ActionResult
+                    }
                 </BoardResourceDialog>
             }
             </div>;
@@ -230,7 +303,7 @@ else
         <h2>@(DeniedContext.HasValue ? Text["No access to this company"] : Text["The board could not be loaded"])</h2>
         <p>@(DeniedContext.HasValue ? Text.Format("Your account does not have access to company {0}. Only the companies granted to you can be opened here.", DeniedContext.Value.ToString("N")) : Error)</p>
         <div class="tools">
-            @if (ReauthenticationSuggested)
+            @if (ReauthenticationSuggested && !RepresentativeId.HasValue)
             { <SUIButton Href="@SignInUrl" data-enhance-nav="false" VariantValue="SUIVariant.Filled">@Text["Sign in again"]</SUIButton> }
             else
             { <SUIButton Href="@OwnContextsUrl" VariantValue="SUIVariant.Filled">@Text["Open my companies"]</SUIButton> }
@@ -241,7 +314,7 @@ else
     </div>;
     private RenderFragment ResourceDetails(OperatorTile tile) => @<div class="resource-details">
                     <p>@Text.Observed(tile.Status.Label) · @(tile.Remembered ? Text["Saved last observation (approximate)"] : Text["Last observation"]): @Timestamp(tile.Updated)</p>
-                    @if (tile.Kind == EventsPanelCardKind.QUEUE) { <QueueResourceDetails Tile="tile" Context="Context" Preview="Demo" /> }
+                    @if (tile.Kind == EventsPanelCardKind.QUEUE) { <QueueResourceDetails Tile="tile" Context="@(tile.ContextId ?? Context)" Preview="Demo" /> }
                     @if (tile.Queue is { } queue)
                     {
                         <p>@Text["QUEUE data comes from the queue controller, not native AMI queue events."]</p>

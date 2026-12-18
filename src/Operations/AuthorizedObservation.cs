@@ -4,7 +4,7 @@ using Sufficit.Identity.Authorization;
 namespace Sufficit.Telephony.Panel.Operations;
 
 /// <summary>Tenant-filtered view with a bounded comparison budget; never expose the raw manager stream.</summary>
-public sealed class AuthorizedObservation
+public sealed partial class AuthorizedObservation
 {
     public Dictionary<EventsPanelCardInfo, Guid> CardContexts { get; } = new();
 
@@ -14,18 +14,33 @@ public sealed class AuthorizedObservation
     {
         if (!permissions.PanelAllowed) throw new UnauthorizedAccessException();
         var result = new AuthorizedObservation();
-        var candidates = source.ToArray();
+        var candidates = source.ToLookup(row => Guid.TryParse(row.Account, out var id) ? id : Guid.Empty);
         var cards = new List<EventsPanelCardInfo>();
         var rows = new List<ObservedResource>();
         var allowed = catalogues.Where(pair => permissions.CanRead(pair.Key)).ToArray();
         var owners = allowed.SelectMany(pair => OwnedEndpoints(pair.Value).Select(key => (key, pair.Key)))
-            .GroupBy(x => x.key).ToDictionary(g => g.Key, g => g.Select(x => x.Key).Distinct().Count());
+            .GroupBy(x => x.key).Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.Single().Key);
+        var attributed = candidates[Guid.Empty].Select(row => (row, ids: OwnershipKeys(row)
+            .Select(key => owners.GetValueOrDefault(key)).Where(id => id != Guid.Empty).Distinct().ToArray()))
+            .Where(item => item.ids.Length == 1).ToLookup(item => item.ids[0], item => item.row);
         foreach (var (context, catalogue) in allowed)
         {
             // Ambiguous unowned peer status cannot be assigned to either company.
-            var scoped = ForCustomer(catalogue, candidates.Where(row =>
-                Guid.TryParse(row.Account, out var id) && id != Guid.Empty
-                || OwnershipKeys(row).Any(key => owners.GetValueOrDefault(key) == 1)), permissions, context);
+            var owned = candidates[context];
+            // Both sets are already scoped to this authorized company above.
+            var scoped = Create(catalogue, owned.Concat(attributed[context]), context);
+            // Only an explicit tenant identity can introduce an uncatalogued device or queue.
+            // A call leg, display number or unowned event is insufficient.
+            var discovered = ForManager(owned.Where(row => row.Kind is "peer" or "queue" or "agent" or "waiting"
+                && !scoped.Labels.ContainsKey(row.Id)));
+            foreach (var (card, evidence) in discovered.ByCard)
+            {
+                result.CardContexts[card] = context;
+                result.ByCard[card] = evidence;
+                cards.Add(card);
+                rows.AddRange(evidence);
+                foreach (var row in evidence) result.Labels.TryAdd(row.Id, card.Label);
+            }
             cards.AddRange(scoped.Cards);
             rows.AddRange(scoped.Rows.Select(row => EndpointEvidence(row) && Unowned(row)
                 ? row with { Account = context.ToString("N") } : row));
@@ -66,9 +81,6 @@ public sealed class AuthorizedObservation
         }
         return result;
     }
-    private static readonly System.Text.RegularExpressions.Regex ExtensionPattern = new(@"^\^((?:SIP|PJSIP|IAX2)/[A-Za-z0-9_.-]+)\$?$",
-        System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(10));
-    /// <summary>Exact endpoint identities of the context's own extension cards; wildcards and display patterns never qualify.</summary>
     /// <summary>
     /// Catalogue identities that prove ownership of an unowned row (no AccountCode): the peer key itself, the
     /// extension device presence (PJSIP/&lt;guid&gt;, PJSIP/wss-&lt;guid&gt; aliases added by EndPoints, SIP/&lt;title&gt;),
@@ -83,12 +95,30 @@ public sealed class AuthorizedObservation
     };
     private static bool Unowned(ObservedResource row) => !Guid.TryParse(row.Account, out var account) || account == Guid.Empty;
     private static bool EndpointEvidence(ObservedResource row) => row.Kind is "peer" or ExtensionPresenceState.Kind or ConfirmedDoNotDisturb.Kind;
-    public static HashSet<string> OwnedEndpoints(IEnumerable<EventsPanelCardInfo> cards) => cards
-        .Where(card => card.Kind == EventsPanelCardKind.PEER)
-        .SelectMany(card => card.Channels)
-        .Select(channel => ExtensionPattern.Match(channel))
-        .Where(match => match.Success).Select(match => match.Groups[1].Value)
-        .ToHashSet(StringComparer.Ordinal);
+    /// <summary>Only anchored literal endpoint keys can establish ownership, never a display expression.</summary>
+    public static HashSet<string> OwnedEndpoints(IEnumerable<EventsPanelCardInfo> cards)
+    {
+        var owned = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var card in cards)
+        {
+            if (card.Kind != EventsPanelCardKind.PEER) continue;
+            foreach (var channel in card.Channels)
+            {
+                if (!channel.StartsWith('^')) continue;
+                var key = channel.AsSpan(1);
+                if (key.EndsWith("$", StringComparison.Ordinal)) key = key[..^1];
+                var prefix = key.StartsWith("SIP/", StringComparison.Ordinal) ? 4
+                    : key.StartsWith("PJSIP/", StringComparison.Ordinal) ? 6
+                    : key.StartsWith("IAX2/", StringComparison.Ordinal) ? 5 : 0;
+                if (prefix == 0 || key.Length == prefix) continue;
+                var literal = true;
+                foreach (var c in key[prefix..])
+                    if (!char.IsAsciiLetterOrDigit(c) && c is not ('_' or '.' or '-')) { literal = false; break; }
+                if (literal) owned.Add(key.ToString());
+            }
+        }
+        return owned;
+    }
     /// <summary>
     /// Managers only: a call leg without AccountCode (typically the trunk leg) takes the company of the
     /// other legs of the same call (same node and Linkedid) when they agree on exactly one company. Lets a
@@ -165,6 +195,8 @@ public sealed class AuthorizedObservation
         foreach (var entry in projection.ByCard)
         {
             ByCard.Add(entry.Key, entry.Value);
+            if (Guid.TryParse(entry.Value.FirstOrDefault()?.Account, out var owner) && owner != Guid.Empty)
+                CardContexts[entry.Key] = owner;
             foreach (var row in entry.Value) Labels[row.Id] = entry.Key.Label;
         }
         Cards = Cards.Concat(projection.ByCard.Keys).ToArray();

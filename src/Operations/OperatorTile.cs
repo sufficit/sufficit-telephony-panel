@@ -5,6 +5,7 @@ namespace Sufficit.Telephony.Panel.Operations;
 public sealed record OperatorTile(string Id, string Title, string Node, EventsPanelCardKind Kind,
     ObservedResource[] Rows)
 {
+    public Guid? ContextId { get; init; }
     public string[] Keys { get; init; } = [];
     public BoardCallFlow[] Flows { get; init; } = [];
     public ObservedResource? QueueSummary { get; init; }
@@ -18,6 +19,20 @@ public sealed record OperatorTile(string Id, string Title, string Node, EventsPa
     public ObservedResource[] DetailChannels => Flows.SelectMany(f => f.Channels)
         .Concat(Kind == EventsPanelCardKind.QUEUE ? [] : Channels).DistinctBy(r => (r.Node, r.Id)).ToArray();
     public DateTimeOffset? LastSeen { get; init; }
+    /// <summary>Already aggregated by the registrar across nodes and device types. Never sum the tiles.</summary>
+    public string? ContactLimit
+    {
+        get
+        {
+            if (Kind != EventsPanelCardKind.PEER || Device is not (ExtensionPresenceState.Pjsip or ExtensionPresenceState.WebRtc))
+                return null;
+            var row = Rows.FirstOrDefault(r => r.Kind == "peer" && r.Details.ContainsKey("contact-limit")
+                && r.Details.GetValueOrDefault("source") == "pjsip-registration");
+            return row is not null && EndpointContactTarget.From(this, ContextId) is { } target
+                && EndpointContactTarget.CanonicalId(row.Key) == target.EndpointId
+                ? row.Details["contact-limit"] : null;
+        }
+    }
     private ObservedResource[] PeerRows => Rows.Where(r => r.Kind == "peer").OrderByDescending(r => r.Updated).ToArray();
     /// <summary>Last contact address reported by the PBX: chan_sip "ip:port" or the PJSIP contact URI host.</summary>
     public string? ContactAddress => PeerRows.Select(r => r.Details.GetValueOrDefault("address") is { Length: > 0 } address ? address
@@ -120,9 +135,15 @@ public sealed record OperatorTile(string Id, string Title, string Node, EventsPa
     /// <summary>Voice nodes where this device was observed (the tile node is the most relevant of them).</summary>
     public string[] Nodes { get; init; } = [];
     public bool SeenOn(string node) => Node == node || Nodes.Contains(node);
+    // Presentation only. Keep the full SIP number from authorized peers out of channel matching and actions.
+    public static string SipNumbers(IEnumerable<ObservedResource> rows) => string.Join(" · ", rows
+        .Where(r => r.Kind == "peer" && r.Key.StartsWith("SIP/", StringComparison.Ordinal))
+        .Select(r => r.Key[4..]).Where(InternalNumber.IsLegacyTitle).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
+
     /// <summary>Observed device and node, or the configured numeric identity when there is no observation.</summary>
     public string Where => (Device switch { ExtensionPresenceState.WebRtc => "WebRTC · ", ExtensionPresenceState.Pjsip => "PJSIP · ",
-        ExtensionPresenceState.Sip => "SIP · ", "iax2" => "IAX2 · ",
+        ExtensionPresenceState.Sip => SipNumbers(Rows) is { Length: > 0 } codes ? $"SIP · {codes} · " : "SIP · ",
+        "iax2" => "IAX2 · ",
         _ => Rows.Length == 0 && CatalogueIdentity is { } identity ? identity + " · " : "" })
         + Node + (Nodes.Length > 1 ? $" +{Nodes.Length - 1}" : "");
 
@@ -212,6 +233,7 @@ public sealed record OperatorTile(string Id, string Title, string Node, EventsPa
             : [(Node: InboundCatalogueEntry.State(c.Channels) is not null ? "Entrada do cliente" : "Sem nó observado", Device: (string?)null, Nodes: Array.Empty<string>(), Rows: Array.Empty<ObservedResource>())])
             .Select(g => new OperatorTile(c.Kind + "|" + string.Join(";", c.Channels) + "|" + (g.Device is { } device ? DevicePrefix + device : g.Node)
                 + (isolateContexts ? "|" + (cardContexts is not null && cardContexts.TryGetValue(c, out var context) ? context.ToString("N") : g.Rows.FirstOrDefault()?.Account) : ""),
-                c.Label, g.Node, c.Kind, g.Rows) { Keys = c.Channels.ToArray(), Nodes = g.Nodes }))
+                c.Label, g.Node, c.Kind, g.Rows) { Keys = c.Channels.ToArray(), Nodes = g.Nodes,
+                    ContextId = isolateContexts && cardContexts is not null && cardContexts.TryGetValue(c, out var owner) ? owner : null }))
         .OrderBy(t => t.Title, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.Device, StringComparer.Ordinal).ThenBy(t => t.Node, StringComparer.Ordinal).ToArray();
 }

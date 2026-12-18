@@ -1,0 +1,25 @@
+.endpoint-contacts {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    padding-block: .75rem;
+    overflow-wrap: anywhere;
+}
+.contacts-toolbar, .contact-buttons {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .5rem;
+}
+.contacts-toolbar { justify-content: space-between; }
+.secondary { margin: 0; max-width: none; font-size: .875rem; color: var(--sui-text-secondary); }
+.contact-confirm {
+    display: grid;
+    gap: .5rem;
+    padding: 1rem;
+    border: 1px solid var(--sui-border-strong);
+    border-radius: .5rem;
+}
+.contact-confirm .contact-buttons { justify-content: flex-end; }
+.endpoint-contacts ::deep .sui-btn { white-space: nowrap; }
+.endpoint-contacts code { white-space: normal; }

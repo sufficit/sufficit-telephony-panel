@@ -9,6 +9,7 @@ using Sufficit.Identity.Authorization;
 using Sufficit.Telephony.Panel;
 using Sufficit.Telephony.Panel.Security;
 using Sufficit.Telephony.Panel.Monitoring;
+using Sufficit.Telephony.Panel.Migration;
 using Sufficit.Telephony.Panel.Operations;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -108,6 +109,7 @@ builder.Services.AddSingleton(sp => new Sufficit.Telephony.Panel.Showcase.Produc
 builder.Services.AddSingleton<DisplayPairing>();
 builder.Services.AddSingleton<PanelImpersonation>();
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<Sufficit.Blazor.UI.Services.ISUISnackbar, Sufficit.Blazor.UI.Services.SUISnackbarService>();
 builder.Services.AddScoped<Sufficit.Blazor.UI.Services.ISUIToast, Sufficit.Blazor.UI.Services.SUIToastService>();
 builder.Services.AddAuthentication(o =>
 {
@@ -201,8 +203,11 @@ builder.Services.AddOptions<CookieAuthenticationOptions>("panel")
     .Configure<PanelSessions>((o, store) => o.SessionStore = store);
 // Challenge the API through the session cookie. An OIDC challenge fetches discovery
 // metadata before its redirect event, even when the client only needs a 401.
-builder.Services.AddAuthorization(o => o.AddPolicy("manager", p => p
-    .AddAuthenticationSchemes("panel").RequireAuthenticatedUser().RequireRole("manager")));
+builder.Services.AddAuthorization(o =>
+{
+    o.AddPolicy("manager", p => p.AddAuthenticationSchemes("panel").RequireAuthenticatedUser().RequireRole("manager"));
+    RegistrationMigration.AddPolicy(o);
+});
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
 {
     o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
@@ -224,6 +229,10 @@ app.Use(async (ctx, next) =>
     ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
     ctx.Response.Headers["X-Frame-Options"] = "DENY";
     ctx.Response.Headers["Cache-Control"] = "no-store";
+    if (ctx.Request.Path.Value?.TrimEnd('/')?.Equals("/migration", StringComparison.OrdinalIgnoreCase) == true)
+    {
+        ctx.Response.Headers.ContentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'";
+    }
     if (HttpMethods.IsGet(ctx.Request.Method) && ctx.Request.Path == "/board" && HermesBoard.Context(ctx.Request.Query).HasValue)
     {
         ctx.Response.OnStarting(() =>
@@ -309,7 +318,7 @@ app.MapPost("/logout", async (HttpContext ctx) =>
     // ?signedout=1 keeps the landing page instead of starting a new automatic sign-in.
     return Results.LocalRedirect(pathBase + "/?signedout=1");
 });
-Sufficit.Telephony.Panel.Migration.RegistrationMigration.Map(app);
+RegistrationMigration.Map(app);
 var pbxNodeApi = app.MapGroup("/api").RequireAuthorization("manager");
 pbxNodeApi.MapGet("/pbx-nodes", ReadPbxNodes);
 pbxNodeApi.MapGet("/fleet", ReadPbxNodes); // Compatibility with the original PBX metrics URL.

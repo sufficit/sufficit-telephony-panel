@@ -9,8 +9,8 @@ historical evidence but do not override this guide.
 Acesse [Migração de ramais](https://panel.sufficit.com.br/migration) pela tela de infraestrutura.
 A página e a leitura em `/api/migration` exigem a função `manager` e a autorização atual do
 Identity. A sessão de cliente por representação é recusada. O modo de demonstração não abre
-a lista. Apenas o modelo da página é incluído no binário. Nenhuma planilha, lista de nomes
-ou credencial de PABX deve ser gravada no diretório público.
+a lista. A página usa componentes do Sufficit.Blazor.UI e lê o mesmo arquivo privado que a API.
+Nenhuma planilha, lista de nomes ou credencial de PABX deve ser gravada no diretório público.
 
 A seleção inicial inclui todos os ramais que precisam de conferência, exceto **Só Alpha**.
 O filtro **Todos os registros** também mostra esse grupo. Cada cartão conta o grupo completo.
@@ -24,7 +24,10 @@ local dos servidores, do acesso SSH já provisionado e da planilha original das 
 13/12/2026 em `/var/lib/sufficit-panel-migration/reference.xlsx`. A planilha e o coletor
 ficam fora do site, em diretório privado do root. O hash fixa a referência dos 246 IDs.
 A comparação usa o estado SIP do Google, os contatos PJSIP vigentes e o cadastro por ID.
-Um resultado parcial ou uma correspondência SIP ambígua interrompe a publicação.
+O código SIP completo pode corresponder ao título legado, a um alias de login ativo ou ao
+ramal curto no cliente vinculado ao prefixo. Se houver um resultado parcial ou se um código
+SIP não tiver exatamente um ramal correspondente, o coletor interrompe a publicação.
+As contas de monitoramento PJSIP do Zabbix no Alpha e no Eveo ficam fora da lista de ramais.
 
 O coletor substitui atomicamente `/var/lib/sufficit-telephony-panel/migration/current.json`
 em `eveo-apps` com modo `0640`, proprietário `root` e grupo `sufftelpanel`. A página consulta

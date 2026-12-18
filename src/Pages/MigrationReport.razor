@@ -1,0 +1,119 @@
+@page "/migration"
+@using Microsoft.AspNetCore.Authorization
+@using Sufficit.Telephony.Panel.Migration
+@attribute [Authorize(Policy = RegistrationMigration.Policy)]
+
+<PageTitle>Migração de ramais · Sufficit Panel</PageTitle>
+
+<SUIThemeProvider Theme="@Theme" Scoped="true">
+    <main class="migration-page">
+        <SUIContainer MaxWidth="xl">
+            <SUIStack Spacing="4">
+                <SUIStack Row="true" Justify="Between" AlignItems="End" Wrap="true">
+                    <SUIStack Spacing="1">
+                        <div class="no-print">
+                            <SUIButton Href="infrastructure" StartIcon="@SUIIcons.ChevronLeft" VariantValue="SUIVariant.Text"
+                                       data-enhance-nav="false">Infraestrutura</SUIButton>
+                        </div>
+                        <SUIText Typo="SUITypo.h1">Migração de ramais</SUIText>
+                        @if (Snapshot is { } current)
+                        {
+                            <SUIText Color="SUIColor.Default">Google → Eveo Alpha · @current.Date (Brasília)</SUIText>
+                        }
+                    </SUIStack>
+                    <SUIStack Class="no-print" Row="true" Wrap="true">
+                        @if (Snapshot is not null)
+                        {
+                            <SUIButton OnClick="PrintAsync" VariantValue="SUIVariant.Outlined">Imprimir seleção</SUIButton>
+                        }
+                        <SUIButton OnClick="RefreshAsync" Disabled="Busy" StartIcon="@SUIIcons.Refresh">Atualizar</SUIButton>
+                    </SUIStack>
+                </SUIStack>
+
+                @if (Snapshot is { } report)
+                {
+                    <SUICard>
+                        <SUICardContent>
+                            <SUIStack Row="true" AlignItems="Center" Justify="Between" Wrap="true">
+                                <SUIText>Lista das 19h54 de 13/12 · @report.Base ramais de @ClientCount clientes</SUIText>
+                                <SUIText Color="SUIColor.Default">@ChangedCount mudaram de grupo · @NewCount fora da lista</SUIText>
+                            </SUIStack>
+                        </SUICardContent>
+                    </SUICard>
+
+                    <SUIStack Class="no-print">
+                        <SUIGrid role="group" aria-label="Filtrar por situação">
+                            @foreach (var state in report.States)
+                            {
+                                <SUIItem @key="state" Xs="6" Md="4" Lg="2">
+                                    <SUIStat Label="@state" Value="@StateCounts.GetValueOrDefault(state).ToString()" ColorValue="@StateColor(state)" Dense="true"
+                                             OnClick="() => ToggleState(state)" aria-pressed="@(SelectedState == state ? "true" : "false")" />
+                                </SUIItem>
+                            }
+                        </SUIGrid>
+                        <SUIText Color="SUIColor.Default">@StateGuide</SUIText>
+
+                        <SUIStack Row="true" AlignItems="End" Wrap="true">
+                            <SUITextField TValue="string" Value="Query" ValueChanged="SetQuery" Immediate="true" Label="Buscar"
+                                          Placeholder="Nome, código, ramal ou ID" StartIcon="@SUIIcons.Search" Class="migration-search" />
+                            <SUISelect TValue="ReportGroup" Value="Group" ValueChanged="SetGroup" Label="Comparar com a lista" Class="migration-group">
+                                @foreach (var (group, label) in GroupLabels)
+                                {
+                                    <SUISelectItem Value="group">@label</SUISelectItem>
+                                }
+                            </SUISelect>
+                            <SUIStack Row="true" Wrap="true">
+                                <SUIButton OnClick="() => ShowIds = !ShowIds" VariantValue="SUIVariant.Outlined"
+                                           aria-pressed="@(ShowIds ? "true" : "false")">@(ShowIds ? "Ocultar IDs" : "Mostrar IDs")</SUIButton>
+                                <SUIButton OnClick="ResetFilters" VariantValue="SUIVariant.Text">Limpar filtros</SUIButton>
+                            </SUIStack>
+                        </SUIStack>
+                    </SUIStack>
+
+                    <SUIStack Spacing="2">
+                        <SUIText Typo="SUITypo.body2" Color="SUIColor.Default" role="status">@($"{FilteredRows.Length} de {report.Rows.Length} ramais{FilterDescription}")</SUIText>
+                        <SUITable TItem="MigrationRow" Items="FilteredRows" RowKey="row => row.Eid" Dense="true" StackOnMobile="true" ColumnCount="7"
+                                  aria-label="Ramais por situação">
+                            <HeaderContent>
+                                <SUITh>Linha</SUITh><SUITh>Cliente</SUITh><SUITh>Código</SUITh><SUITh>Na lista</SUITh>
+                                <SUITh>Agora</SUITh><SUITh>Google</SUITh><SUITh>Alpha</SUITh>
+                            </HeaderContent>
+                            <RowTemplate Context="row">
+                                <SUITd DataLabel="Linha">@(row.IsNew ? "Novo" : row.Line)</SUITd>
+                                <SUITd DataLabel="Cliente">
+                                    @(string.IsNullOrEmpty(row.Name) ? "Sem nome" : row.Name)
+                                    @if (ShowIds) { <SUIText Typo="SUITypo.caption" Color="SUIColor.Default" Class="migration-id">@row.Cid</SUIText> }
+                                </SUITd>
+                                <SUITd DataLabel="Código">
+                                    <code>@row.Code</code>
+                                    @if (ShowIds) { <SUIText Typo="SUITypo.caption" Color="SUIColor.Default" Class="migration-id">@row.Eid</SUIText> }
+                                </SUITd>
+                                <SUITd DataLabel="Na lista">@row.Old</SUITd>
+                                <SUITd DataLabel="Agora"><SUIChip ColorValue="@StateColor(row.State)" VariantValue="SUIVariant.Soft">@row.State</SUIChip></SUITd>
+                                <SUITd DataLabel="Google">@row.Signals</SUITd>
+                                <SUITd DataLabel="Alpha">@(row.Alpha ? "Sim" : "—")</SUITd>
+                            </RowTemplate>
+                            <NoRecordsContent><SUIEmptyState Dense="true" Icon="@SUIIcons.Search" Title="Nenhum ramal com esses filtros." /></NoRecordsContent>
+                        </SUITable>
+                    </SUIStack>
+
+                    <footer>
+                        <SUIStack Spacing="1">
+                            <SUIText Typo="SUITypo.caption" Color="SUIColor.Default">SIP do Google às @report.Sip e contatos PJSIP vigentes às @report.Pjsip. Último reinício do Google em @report.Boot. Coleta a cada 5 minutos. O painel verifica a leitura a cada minuto.</SUIText>
+                            <SUIText Typo="SUITypo.caption" Color="SUIColor.Default">A linha corresponde à aba de ramais da planilha original. Os cartões incluem registros fora da lista.</SUIText>
+                            <SUIText Typo="SUITypo.caption" Color="SUIColor.Default">Confirme uma chamada de entrada, uma de saída e áudio nos dois sentidos antes de encerrar cada caso. Sem contato não comprova migração.</SUIText>
+                        </SUIStack>
+                    </footer>
+                }
+                else if (Error is not null)
+                {
+                    <SUIAlert ToneValue="SUITone.Warning" role="status">@Error</SUIAlert>
+                }
+                else
+                {
+                    <SUIProgressLinear Indeterminate="true" AriaLabel="Consultando os registros" />
+                }
+            </SUIStack>
+        </SUIContainer>
+    </main>
+</SUIThemeProvider>

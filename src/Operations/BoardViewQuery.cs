@@ -6,6 +6,7 @@ namespace Sufficit.Telephony.Panel.Operations;
 public sealed record BoardViewQuery
 {
     public Guid? ContextId { get; init; }
+    public Guid? RepresentativeId { get; init; }
     public string Text { get; init; } = "";
     public string Node { get; init; } = "all";
     public string State { get; init; } = "all";
@@ -29,7 +30,10 @@ public sealed record BoardViewQuery
         var context = query.ContainsKey("contextid") ? Get("contextid") : Get("company");
         return new()
         {
-            ContextId = Guid.TryParse(context, out var id) && id != Guid.Empty ? id : null,
+            ContextId = !query.ContainsKey("representativeid") && Guid.TryParse(context, out var id) && id != Guid.Empty ? id : null,
+            // An invalid or ambiguous portfolio must never turn into the entire exchange.
+            RepresentativeId = !query.ContainsKey("representativeid") ? null
+                : !query.ContainsKey("contextid") && !query.ContainsKey("company") && Guid.TryParse(Get("representativeid"), out var rep) ? rep : Guid.Empty,
             Text = new string(text.Where(c => !char.IsControl(c)).Take(100).ToArray()),
             Node = node.Length is > 0 and <= 128 && !node.Any(char.IsControl) ? node : "all",
             State = new[] { "online", "offline", "registered", "unqualified", "unregistered", "busy", "unknown" }.Contains(state) ? state : "all",
@@ -42,7 +46,8 @@ public sealed record BoardViewQuery
 
     public Dictionary<string, object?> Parameters() => new()
     {
-        ["contextid"] = ContextId?.ToString("N"), ["company"] = null,
+        ["representativeid"] = RepresentativeId?.ToString("N"),
+        ["contextid"] = RepresentativeId.HasValue ? null : ContextId?.ToString("N"), ["company"] = null,
         ["q"] = Text.Length > 0 ? Text : null,
         ["node"] = Node == "all" ? null : Node, ["state"] = State == "all" ? null : State,
         ["text"] = TextKinds.Length == 3 ? null : TextKinds.Length == 0 ? "none" : string.Join(',', Kinds.Where(TextKinds.Contains)),

@@ -1,7 +1,10 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Http;
 using Sufficit.Telephony.Panel.Migration;
+using Sufficit.Telephony.Panel.Pages;
 using Sufficit.Telephony.Panel.Security;
 
 static class MigrationChecks
@@ -45,10 +48,15 @@ static class MigrationChecks
                 ts = clock.Now.ToUnixTimeSeconds(), @base = 1, rows = new[] { new { code="0000000000" } }, states = new[] { "Migrar" }
             }));
             check((await Status()) is null or 200, "Fresh snapshot available");
+            check((await RegistrationMigration.ReadSnapshotAsync(path, clock, default))?.GetProperty("rows").GetArrayLength() == 1,
+                "Fresh snapshot shared with the Blazor report");
             clock.Now = clock.Now.AddMinutes(16);
             check(await Status() == 503, "Stale snapshot hidden");
-            check(typeof(RegistrationMigration).Assembly.GetManifestResourceNames()
-                .Contains("Sufficit.Telephony.Panel.Migration.Index.html"), "Migration template embedded");
+        check(typeof(MigrationReport).GetCustomAttributes(typeof(RouteAttribute), true)
+                .Cast<RouteAttribute>().Any(route => route.Template == "/migration") &&
+            typeof(MigrationReport).GetCustomAttributes(typeof(AuthorizeAttribute), true)
+                .Cast<AuthorizeAttribute>().Any(route => route.Policy == RegistrationMigration.Policy),
+            "Blazor migration route requires the migration policy");
         }
         finally { File.Delete(path); }
     }

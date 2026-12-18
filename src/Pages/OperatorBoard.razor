@@ -12,7 +12,7 @@
     <div class="board-columns" @ref="Columns">
         <section id="board-extension-region" class="board-section" aria-labelledby="board-extensions">
             <header class="board-section-heading"><h3 id="board-extensions">@(Central ? Text["Extensions and endpoints"] : Text["Extensions"])</h3><div class="board-heading-tools"><span class="board-totals" title="@Text["Active calls / reachable extensions / cards"]">@BoardTotals.ActiveCalls(Peers) / @BoardTotals.Reachable(Peers) / @Peers.Length</span>@HeaderTools</div></header>
-            <div class="board-grid">
+            <div class="board-grid" @key="page">
                 @foreach (var tile in Peers.Skip(page * Size).Take(Size)) { @TileButton(tile) }
             </div>
             @if (Peers.Length == 0) { <p class="board-empty">@Text["No extension or endpoint matches the filters."]</p> }
@@ -25,9 +25,9 @@
         <aside class="board-sidebar">
             <section id="board-trunk-region" class="board-section" aria-labelledby="board-trunks">
                 <header class="board-section-heading"><h3 id="board-trunks">@Text["Trunks"]</h3><span class="board-totals" title="@Text["Active calls / trunks"]">@BoardTotals.ActiveCalls(Trunks) / @Trunks.Length</span></header>
-                <div class="board-trunks">@foreach (var tile in Trunks.Take(40)) { @TileButton(tile) }</div>
+                <div class="board-trunks" @key="TrunkPage">@foreach (var tile in Trunks.Skip(TrunkPage * RailSize).Take(RailSize)) { @TileButton(tile) }</div>
                 @if (Trunks.Length == 0) { <p class="board-empty">@Text["No trunk matches the filters. Use Configure board to classify and group trunk identifiers."]</p> }
-                @if (Trunks.Length > 40) { <p class="board-empty">@Text.Format("Showing 40 of {0} trunks. Refine the filters.", Trunks.Length)</p> }
+                @if (Trunks.Length > RailSize) { @RailPager(Text["Trunks"], Trunks.Length, TrunkPage, value => TrunkPage = value) }
             </section>
             <div class="board-splitter board-row-splitter" role="separator" tabindex="0" aria-orientation="horizontal"
                  aria-label="@Text["Resize trunks and queues"]" aria-controls="board-trunk-region"
@@ -43,7 +43,7 @@
                     </span>
                 </header>
                 @if (QueueLoading) { <p class="sr-only" role="status">@Text["Loading queues…"]</p> }
-                <div class="board-queues" aria-busy="@(QueueLoading ? "true" : null)">
+                <div class="board-queues" @key="QueuePage" aria-busy="@(QueueLoading ? "true" : null)">
                     @if (QueueLoading)
                     {
                         @for (var index = 0; index < 3; index++)
@@ -51,13 +51,13 @@
                             <SUISkeletonLoader Type="SUISkeletonType.Card" aria-hidden="true" />
                         }
                     }
-                    else { @foreach (var tile in queues.Take(40)) { @TileButton(tile) } }
+                    else { @foreach (var tile in queues.Skip(QueuePage * RailSize).Take(RailSize)) { @TileButton(tile) } }
                 </div>
                 @if (!QueueLoading && queues.Length == 0)
                 {
                     <p class="board-empty">@Text[QueueCoverageIncomplete ? "Queue data unavailable." : "No queues observed or remembered with these filters."]</p>
                 }
-                @if (queues.Length > 40) { <p class="board-empty">@Text.Format("Showing 40 of {0} queues. Refine the filters.", queues.Length)</p> }
+                @if (queues.Length > RailSize) { @RailPager(Text["Call queues"], queues.Length, QueuePage, value => QueuePage = value) }
             </section>
         </aside>
     </div>
@@ -88,8 +88,21 @@
     [Parameter] public Func<OperatorTile, bool>? CanSupervise { get; set; }
     /// <summary>Whether the card has an exclusive prefix for continuous supervision.</summary>
     [Parameter] public Func<OperatorTile, bool>? CanContinuous { get; set; }
+    [Parameter] public object? Scope { get; set; }
+    private object? PreviousScope;
+    private const int RailSize = 40;
+    private int TrunkPage, QueuePage;
+    private RenderFragment RailPager(string label, int count, int index, Action<int> change) => @<div class="board-paging">
+        <SUIPagination AriaLabel="@label" TotalItems="count" PageSize="RailSize" PageIndex="index" PageIndexChanged="@change"
+            PreviousLabel="@Text["Previous page"]" NextLabel="@Text["Next page"]"
+            PageLabel="@((i, total) => $"{i}/{total}")" RangeFormatter="@((first, last, total) => $"{first}–{last}/{total}")" />
+    </div>;
     protected override void OnParametersSet()
     {
+        if (!Equals(Scope, PreviousScope)) TrunkPage = QueuePage = 0;
+        PreviousScope = Scope;
+        TrunkPage = Math.Min(TrunkPage, Math.Max(0, (Trunks.Length - 1) / RailSize));
+        QueuePage = Math.Min(QueuePage, Math.Max(0, (Queues.Length - 1) / RailSize));
         if (MenuTile is { } previous) MenuTile = Tiles.FirstOrDefault(tile => tile.Id == previous.Id);
     }
     private OperatorTile? MenuTile;
@@ -98,6 +111,7 @@
     private void MenuKey(OperatorTile tile, KeyboardEventArgs e)
     { if (e.Key == "ContextMenu" || (e.ShiftKey && e.Key == "F10")) { MenuTile = tile; MenuX = MenuY = 0; } }
     [CascadingParameter(Name = "PanelLanguage")] public string Language { get; set; } = "en";
+    [Parameter] public RepresentativePortfolio? Portfolio { get; set; }
     [Parameter] public OperatorTile[] Tiles { get; set; } = [];
     [Parameter] public bool QueueLoading { get; set; }
     [Parameter] public bool QueueCoverageIncomplete { get; set; }
@@ -114,7 +128,9 @@
     private int page => Math.Clamp(Page, 0, Pages - 1);
     private OperatorTile[] Peers => Tiles.Where(t => t.Kind == EventsPanelCardKind.PEER).ToArray();
     private OperatorTile[] Trunks => Tiles.Where(t => t.Kind == EventsPanelCardKind.TRUNK).ToArray();
-    private OperatorTile[] Queues => QueueCardOrder.Sort(Tiles.Where(t => t.Kind == EventsPanelCardKind.QUEUE), SortQueuesByUtilization);
+    private OperatorTile[] Queues => Portfolio is null
+        ? QueueCardOrder.Sort(Tiles.Where(t => t.Kind == EventsPanelCardKind.QUEUE), SortQueuesByUtilization)
+        : Tiles.Where(t => t.Kind == EventsPanelCardKind.QUEUE).ToArray();
     private string? QueueTotalsLabel => QueueLoading ? null : Text[QueueCoverageIncomplete
         ? "Partial waiting total: some queue sources have no current data, so at least this many calls are waiting."
         : "Calls waiting / distinct queues with current data"];
@@ -150,7 +166,24 @@
         aria-pressed="@(Selected == tile.Id)" @onclick="() => Select.InvokeAsync(tile)"
         title="@(tile.Kind == EventsPanelCardKind.QUEUE ? Text.Format("{0}. Open details.", tile.DisplayTitle) : tile.DndLevel == "confirmed" ? Text.Format("{0} · {1} · Do not disturb on in the PBX. Open details.", tile.DisplayTitle, tile.Where) : tile.RefusingCalls is { } refusal ? RefusalTitle(tile, refusal) : Text.Format("{0} · {1} · {2}. Open details.", tile.DisplayTitle, tile.Where, Text.Observed(tile.Status.Label)))">
         <span class="tile-title"><span class="tile-dot" aria-hidden="true"></span><strong>@tile.DisplayTitle</strong>@if (tile.DndLevel is { } dnd) { <span class="tile-tag @(dnd == "likely" ? "is-likely" : "")" aria-hidden="true">@(dnd == "likely" ? "DND?" : "DND")</span> }</span>
-        <span class="tile-status">@FlowStatus(tile)</span>@if (tile.Kind == EventsPanelCardKind.PEER) { <span class="tile-node" title="@string.Join(", ", tile.Nodes)">@tile.Where</span> }
+        @if (tile.ContextId is { } owner && Portfolio?.Companies.TryGetValue(owner, out var company) == true)
+        {
+            <span class="tile-company" title="@($"{company} · {owner:N}")">@company</span>
+        }
+        <span class="tile-status">@FlowStatus(tile)</span>
+        @if (tile.Kind == EventsPanelCardKind.PEER)
+        {
+            <span class="tile-registration">
+                <span class="tile-node" title="@string.Join(", ", tile.Nodes)">@tile.Where</span>
+                @if (tile.ContactLimit is { } limit)
+                {
+                    var explanation = Text.Format("PJSIP contact limit reached ({0})", limit);
+                    <SUIChip Class="tile-contact-limit" ColorValue="SUIColor.Warning" SizeValue="SUISize.Small"
+                        Icon="@SUIIcons.Devices" title="@explanation" aria-hidden="true">@limit</SUIChip>
+                    <span class="sr-only">@explanation</span>
+                }
+            </span>
+        }
         @if (tile.FailedDial is { } failed)
         {
             <span class="tile-failure @(failed.State == "attempt-ended" ? "is-ended" : "")">@(failed.State == "attempt-ended" ? Text["Attempt ended"] : Text.Format("Call failed: {0}", Text[RecentDialFailure.Label(failed.State)!]))</span>

@@ -55,6 +55,9 @@ internal static class RepresentativeQueueChecks
             check(samples.Select(s => s.ContextId).ToHashSet().SetEquals([own, child]) && samples.All(s => s.Available),
                 "Representative overview loads own and represented on-demand queues");
             check(http.Requested.ToHashSet().SetEquals([own, child]), "Aggregate never queries a configured foreign company");
+            var roster = new RepresentativePortfolio(own, new() { [own] = "Rep", [child] = "Child" }, false);
+            var scoped = await access.Read(null, default, roster);
+            check(scoped.Length == 2 && scoped.All(s => roster.Companies.ContainsKey(s.ContextId)), "Explicit portfolio scopes QUEUE reads");
             var projection = QueueBoardProjection.Create(samples, [], null, clock.Now);
             var tiles = OperatorTile.Create(projection.ByCard.Keys, projection.ByCard, true);
             check(tiles.Length == 2 && tiles.Select(t => t.Id).Distinct().Count() == 2, "Same-named portfolio queues remain distinct visible tiles");
@@ -63,6 +66,8 @@ internal static class RepresentativeQueueChecks
             try { await access.Read(foreign, default); check(false, "Foreign queue access must fail"); }
             catch (UnauthorizedAccessException) { check(http.Requested.Count == requests, "Foreign selection fails before private reads"); }
             clock.Now = clock.Now.AddSeconds(61); http.Revoked = true; http.Requested.Clear();
+            try { await access.Read(null, default, roster); check(false, "Old queue roster must expire"); }
+            catch (UnauthorizedAccessException) { check(http.Requested.Count == 0, "Revoked portfolio cannot read private queues"); }
             samples = await access.Read(null, default);
             check(samples.Length == 1 && samples[0].ContextId == own && !http.Requested.Contains(child), "Removed representative relationship is no longer queried or rendered");
         }

@@ -28,6 +28,9 @@ public sealed class QueueBoardReader : IDisposable
     private readonly QueueBoardSource[] open;
     // On-demand slots for AnyContext sources; bounded, oldest evicted. Authorization stays in QueueBoardAccess.
     private const int DynamicLimit = 128;
+    // A portfolio can contain many companies without queues. Negative entries contain
+    // no customer data and are never reused for a single-company inspection.
+    private readonly Microsoft.Extensions.Caching.Memory.MemoryCache emptyContexts = new(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions { SizeLimit = 4000 });
     private readonly Dictionary<(Guid Node, Guid Context), Slot> dynamic = [];
     private readonly object dynamicGate = new();
     public QueueBoardSource? DiagnosticSource(Guid context, Guid node) => slots.FirstOrDefault(s => s.Context == context && s.Source.NodeId == node)?.Source
@@ -92,7 +95,7 @@ public sealed class QueueBoardReader : IDisposable
         foreach (var requested in contexts.Where(id => id != Guid.Empty).Order())
             foreach (var source in open.Where(o => !selected.Any(s => s.Source.NodeId == o.NodeId && s.Context == requested)))
                 selected.Add(DynamicSlot(source, requested));
-        return await Task.WhenAll(selected.Select(s => Read(s, budget.Token, ct)));
+        return await Task.WhenAll(selected.Select(s => Read(s, budget.Token, ct, contexts.Count > 1)));
     }
 
     private Slot DynamicSlot(QueueBoardSource source, Guid context)
@@ -109,13 +112,16 @@ public sealed class QueueBoardReader : IDisposable
             return dynamic[(source.NodeId, context)] = new Slot(source, context, dynamic: true);
         }
     }
-    private async Task<QueueBoardSample> Read(Slot slot, CancellationToken budget, CancellationToken caller)
+    private async Task<QueueBoardSample> Read(Slot slot, CancellationToken budget, CancellationToken caller, bool portfolio = false)
     {
         var locked = false; var sending = false;
         try
         {
             await slot.Gate.WaitAsync(budget); locked = true;
             if (slot.Value is not null && clock.GetUtcNow() - slot.Attempted < TimeSpan.FromSeconds(2)) return slot.Value;
+            var key = (slot.Source.NodeId, slot.Context);
+            if (portfolio && slot.Dynamic && emptyContexts.TryGetValue(key, out var cached)
+                && cached is QueueBoardSample empty && empty.Snapshot!.Fresh(clock.GetUtcNow())) return empty;
             await requests.WaitAsync(budget); sending = true;
             slot.Attempted = clock.GetUtcNow();
             using var request = await Request(slot.Source,
@@ -124,8 +130,16 @@ public sealed class QueueBoardReader : IDisposable
             // On-demand (AnyContext) reads: the controller answers 404 for a company without queues. That is
             // "no queues here", not a source failure.
             if (slot.Dynamic && response.StatusCode == HttpStatusCode.NotFound)
-                return slot.Value = new(slot.Source.Node, slot.Context, new QueueBoardSnapshot(slot.Context.ToString("N"),
+            {
+                slot.Value = new(slot.Source.Node, slot.Context, new QueueBoardSnapshot(slot.Context.ToString("N"),
                     slot.Source.NodeId.ToString("N"), clock.GetUtcNow(), true, false, [], [], []), true, slot.Source.NodeId);
+                using var entry = emptyContexts.CreateEntry(key);
+                entry.Size = 1;
+                entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(12);
+                entry.Value = slot.Value;
+                return slot.Value;
+            }
+            emptyContexts.Remove(key);
             response.EnsureSuccessStatusCode();
             var json = await response.Content.ReadAsStringAsync(budget);
             if (json.Length > 4 * 1024 * 1024) throw new InvalidDataException("QUEUE snapshot exceeds its bound.");
@@ -139,7 +153,8 @@ public sealed class QueueBoardReader : IDisposable
             var denied = e is HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden };
             var failed = new QueueBoardSample(slot.Source.Node, slot.Context, denied ? null : slot.Value?.Snapshot, false, slot.Source.NodeId)
             {
-                Diagnostic = diagnostics?.Report(e, "queue-source-read"),
+                // A queued request that never started has no source failure to report.
+                Diagnostic = !sending && budget.IsCancellationRequested ? null : diagnostics?.Report(e, "queue-source-read"),
                 HttpStatus = e is HttpRequestException http && http.StatusCode is { } status ? (int)status : null
             };
             if (locked) { slot.Attempted = clock.GetUtcNow(); slot.Value = failed; }
@@ -241,5 +256,5 @@ public sealed class QueueBoardReader : IDisposable
                 v.Phase is "greeting" or "waiting" or "announcing" or "offering" or "connected" &&
                 Text(v.ChannelId, 256) && Text(v.ChannelName, 256) && Text(v.Caller, 128) && v.EnteredAt <= s.ObservedAt.AddSeconds(5));
     }
-    public void Dispose() { foreach (var slot in slots) slot.Gate.Dispose(); foreach (var global in globals) global.Gate.Dispose(); requests.Dispose(); }
+    public void Dispose() { emptyContexts.Dispose(); foreach (var slot in slots) slot.Gate.Dispose(); foreach (var global in globals) global.Gate.Dispose(); requests.Dispose(); }
 }

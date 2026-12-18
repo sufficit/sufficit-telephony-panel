@@ -15,9 +15,16 @@ public sealed class QueueBoardAccess(PanelAccess access, QueueBoardReader reader
         if (!permissions.CanRead(context)) throw new UnauthorizedAccessException("Context access expired.");
         return result;
     }
-    public async Task<QueueBoardSample[]> Read(Guid? context, CancellationToken ct)
+    public async Task<QueueBoardSample[]> Read(Guid? context, CancellationToken ct, RepresentativePortfolio? portfolio = null)
     {
         var permissions = await access.PermissionsAsync(ct);
+        if (portfolio is not null)
+        {
+            portfolio.Check(permissions);
+            var scoped = await reader.ReadContexts(portfolio.Companies.Keys, ct);
+            portfolio.Check(await access.PermissionsAsync(ct));
+            return scoped.Where(s => portfolio.Companies.ContainsKey(s.ContextId)).ToArray();
+        }
         context = permissions.SelectContext(context);
         var result = context is null && !permissions.GlobalPanel
             ? await reader.ReadContexts(permissions.PanelContexts, ct)

@@ -34,7 +34,7 @@ public partial class LiveOperations
     private bool urlPending, replaceUrl;
     private string lastWrittenUrl = "";
     private string BoardUrl => Navigation.GetUriWithQueryParameters(new Uri(new Uri(Navigation.BaseUri), "board").ToString(), new Dictionary<string, object?>(CurrentQuery.Parameters()) { ["preview"] = Demo ? "true" : null, ["tab"] = null });
-    private BoardViewQuery CurrentQuery => new() { ContextId = Context, Text = Filter, Node = Node, State = StatusFilter, TextKinds = TextKinds, Channels = OnlyObservedChannels, Tab = Tab, Page = Page };
+    private BoardViewQuery CurrentQuery => new() { ContextId = Context, RepresentativeId = RepresentativeId, Text = Filter, Node = Node, State = StatusFilter, TextKinds = TextKinds, Channels = OnlyObservedChannels, Tab = Tab, Page = Page };
     private void WriteUrl(bool replace = false)
     {
         if (!UrlReady) return;
@@ -59,11 +59,12 @@ public partial class LiveOperations
     private async Task ApplyUrl(bool selectContext = true)
     {
         var query = BoardViewQuery.Parse(Navigation.Uri);
-        if (selectContext && query.ContextId != Context) await SelectClient(query.ContextId, query.ContextId?.ToString("N") ?? Text["Entire exchange"], false);
+        if (selectContext && (query.ContextId != Context || query.RepresentativeId != RepresentativeId))
+            await SelectClient(query.ContextId, query.ContextId?.ToString("N") ?? Text["Entire exchange"], false, query.RepresentativeId);
         Filter = query.Text; Node = query.Node; StatusFilter = query.State; TextKinds = query.TextKinds;
         OnlyObservedChannels = query.Channels; Page = query.Page;
         Tab = BoardPage ? "board" : query.Tab;
-        if (Tab == "trunks" && !Context.HasValue) Tab = "extensions";
+        if (Tab == "trunks" && !Context.HasValue && !RepresentativeId.HasValue) Tab = "extensions";
         SettingsOpened |= Tab == "settings";
         SelectedTileId = null; Pending = null; HangupPending = null;
         WriteUrl(true);
@@ -76,7 +77,7 @@ public partial class LiveOperations
         Page = 0; WriteUrl();
     }
     private void SetBoardPage(int value) { Page = value; WriteUrl(); }
-    private async Task ResetFilters() { Filter = ""; Node = "all"; StatusFilter = "all"; OnlyObservedChannels = false; TextKinds = BoardViewQuery.Kinds.ToArray(); Page = 0; if (Context.HasValue) await ClearCompany(); WriteUrl(); }
+    private async Task ResetFilters() { Filter = ""; Node = "all"; StatusFilter = "all"; OnlyObservedChannels = false; TextKinds = BoardViewQuery.Kinds.ToArray(); Page = 0; if (Context.HasValue || RepresentativeId.HasValue) await ClearCompany(); WriteUrl(); }
     private bool Demo => Preview && Environment.IsDevelopment();
     private Guid? Context;
     /// <summary>Context requested in the URL that the current permissions do not cover (shown instead of an empty board).</summary>
@@ -108,7 +109,7 @@ public partial class LiveOperations
             {
                 classifiedSource = source; classifiedRevision = BoardConfiguration.Revision;
                 classifiedRows = Rows;
-                classifiedTiles = BoardCallFlow.Attach(BoardRuleEngine.Apply(source, BoardConfiguration), Rows);
+                classifiedTiles = BoardCallFlow.Attach(RepresentativeId.HasValue ? source : BoardRuleEngine.Apply(source, BoardConfiguration), Rows);
             }
             return classifiedTiles;
         }
@@ -116,7 +117,7 @@ public partial class LiveOperations
     private void SetBoardConfiguration(BoardConfiguration value) { BoardConfiguration = value; BoardError = null; }
     private async Task SetRetention(bool value)
     {
-        if (InventoryBusy) return;
+        if (InventoryBusy || RepresentativeId.HasValue) return;
         InventoryBusy = true; InventoryError = null; InventoryMessage = null;
         try
         {
@@ -130,7 +131,7 @@ public partial class LiveOperations
     }
     private async Task RefreshInventory()
     {
-        if (Demo) return;
+        if (Demo || RepresentativeId.HasValue) return;
         var version = selectionVersion;
         try
         {
@@ -144,7 +145,7 @@ public partial class LiveOperations
     }
     private async Task ClearInventory()
     {
-        if (InventoryBusy) return;
+        if (InventoryBusy || RepresentativeId.HasValue) return;
         InventoryBusy = true; InventoryError = null;
         try
         {
@@ -175,11 +176,11 @@ public partial class LiveOperations
     {
         get
         {
-            if (Demo) return demoTiles;
+            if (Demo && !RepresentativeId.HasValue) return demoTiles;
             if (!ReferenceEquals(boardCards, Cards) || !ReferenceEquals(boardObservation, Observation))
             {
                 boardCards = Cards; boardObservation = Observation;
-                cachedTiles = OperatorTile.Create(Cards, Observation.ByCard, !Permissions.Manager && !Context.HasValue, Observation.CardContexts);
+                cachedTiles = OperatorTile.Create(Cards, Observation.ByCard, (!Permissions.Manager || RepresentativeId.HasValue) && !Context.HasValue, Observation.CardContexts);
             }
             return cachedTiles;
         }
@@ -202,11 +203,25 @@ public partial class LiveOperations
     }
     private OperatorTile[] VisibleTiles => GroupedBoardTiles
         .Where(t => (!OnlyObservedChannels || t.HasObservedActivity) && (StatusFilter == "all" || StatusFilter == "unknown" && (t.Rows.Length == 0 || t.Queue is { State: "stale" }) || StatusFilter == "busy" && t.HasObservedActivity || t.Rows.Any(MatchStatus))
-            && (!TextKinds.Contains(t.Kind == EventsPanelCardKind.TRUNK ? "trunks" : t.Kind == EventsPanelCardKind.QUEUE ? "queues" : "peers") || MatchText(t.Title + " " + t.Node + " " + string.Join(" ", t.Keys) + " " + string.Join(" ", t.Rows.Select(r => r.Key + " " + r.Caller + " " + r.Destination)))))
+            && (!TextKinds.Contains(t.Kind == EventsPanelCardKind.TRUNK ? "trunks" : t.Kind == EventsPanelCardKind.QUEUE ? "queues" : "peers") || MatchText(Company(t.ContextId) + " " + t.Title + " " + t.Node + " " + string.Join(" ", t.Keys) + " " + string.Join(" ", t.Rows.Select(r => r.Key + " " + r.Caller + " " + r.Destination)))))
+        .OrderBy(t => t.ContextId == RepresentativeId ? 0 : 1)
+        .ThenBy(t => Company(t.ContextId), StringComparer.OrdinalIgnoreCase).ThenBy(t => t.ContextId)
         .ToArray();
-    private OperatorTile? SelectedTile => VisibleTiles.FirstOrDefault(t => t.Id == SelectedTileId);
-    private void SelectTile(OperatorTile tile) { SelectedTileId = tile.Id; Pending = null; HangupPending = null; }
-    private void CloseTile() { SelectedTileId = null; Pending = null; HangupPending = null; }
+    // Removing the last contact can remove the live tile. Keep its contacts tab open for the result.
+    private OperatorTile? ContactTile;
+    private int ResourceTab;
+    private OperatorTile? SelectedTile => VisibleTiles.FirstOrDefault(t => t.Id == SelectedTileId)
+        ?? (ResourceTab == 1 && ContactTile?.Id == SelectedTileId
+            && ContactTile is { } tile && EndpointContactTarget.From(tile, Context) is { } target
+            && Permissions.CanRead(target.ContextId) ? tile : null);
+    private void SetResourceTab(int index)
+    {
+        ContactTile = index == 1 ? SelectedTile : null;
+        ResourceTab = index;
+        CancelAction();
+    }
+    private void SelectTile(OperatorTile tile) { SelectedTileId = tile.Id; SetResourceTab(0); }
+    private void CloseTile() { SelectedTileId = null; SetResourceTab(0); }
     private bool Busy, Searched, ActionBusy, FocusConfirmation;
     private string? Error, SearchError, ActionMessage;
     private string StatusFilter = "all";
@@ -248,11 +263,20 @@ public partial class LiveOperations
     private static string Display(string? value) => LiveFormat.Display(value);
     private bool MatchText(string text) => string.IsNullOrWhiteSpace(Filter) || text.Contains(Filter, StringComparison.OrdinalIgnoreCase);
     private bool MatchNode(ObservedResource row) => Node == "all" || row.Node == Node;
-    private EventsPanelCardInfo[] VisibleCards => Cards.Where(c => c.Kind == TabKind(Tab) && MatchText(c.Label + " " + string.Join(" ", c.Channels)) && ((Node == "all" && StatusFilter == "all") || Related(c).Any(MatchStatus))).OrderBy(c => c.Order).ThenBy(c => c.Label).ToArray();
+    private bool MatchesCard(EventsPanelCardInfo card)
+    {
+        if (card.Kind != TabKind(Tab)) return false;
+        if ((Node != "all" || StatusFilter != "all") && !Related(card).Any(MatchStatus)) return false;
+        if (string.IsNullOrWhiteSpace(Filter)) return true;
+        var company = Company(Observation.CardContexts.GetValueOrDefault(card));
+        return MatchText(company + " " + card.Label + " " + string.Join(" ", card.Channels))
+            || card.Kind == EventsPanelCardKind.PEER && Related(card).Any(r => r.Kind == "peer" && MatchText(r.Key));
+    }
+    private EventsPanelCardInfo[] VisibleCards => Cards.Where(MatchesCard).OrderBy(c => c.Order).ThenBy(c => c.Label).ToArray();
     private bool MatchesChannel(ObservedResource r) => MatchNode(r) && MatchStatus(r) && MatchText(r.Key + " " + r.Caller + " " + r.Destination + " " + r.Account + " " + LabelFor(r) + " " + r.Details.GetValueOrDefault("linkedid"));
     private ObservedResource[] VisibleChannels => Rows.Where(r => r.Kind == "call" && MatchesChannel(r)).OrderByDescending(r => r.FirstSeen).ToArray();
     private bool MatchStatus(ObservedResource row) => StatusFilter switch { "all" => true, "online" or "offline" => row.Peer?.Reachability == StatusFilter, "registered" or "unregistered" => row.Peer?.Registration == StatusFilter, "unqualified" => row.Peer is { Registration: "registered", Reachability: not ("online" or "offline") }, "unknown" => row.Kind == "peer" && (row.Peer is null || row.Peer.Registration == "unknown"), "busy" => row.Kind == "call" || row.Peer?.DeviceLabel is "Em uso" or "Ocupado" or "Tocando" or "Tocando em uso", _ => false };
-    private static string CardKey(EventsPanelCardInfo card) => card.Kind + "|" + card.Label + "|" + string.Join(";", card.Channels);
+    private string CardKey(EventsPanelCardInfo card) => Observation.CardContexts.GetValueOrDefault(card) + "|" + card.Kind + "|" + card.Label + "|" + string.Join(";", card.Channels);
     private string Timestamp(DateTimeOffset? value) => Format.Timestamp(value);
     private ObservedResource[] VisibleEvents => Observation.Rows.Where(r => MatchNode(r) && MatchStatus(r) && MatchText(r.Key + " " + r.Caller + " " + r.State)).OrderByDescending(r => r.Updated).ToArray();
     private int TotalVisible => Tab == "events" ? VisibleEvents.Length : Tab == "calls" ? VisibleGroups.Length : Tab == "channels" ? VisibleChannels.Length : VisibleCards.Length;
@@ -285,7 +309,8 @@ public partial class LiveOperations
         var initial = BoardViewQuery.Parse(Navigation.Uri);
         var embeddedContext = BoardPage ? HermesBoard.Context(Navigation.Uri) : null;
         var initialContext = embeddedContext ?? (Demo ? initial.ContextId : await Access.InitialContext(initial.ContextId, lifetime.Token));
-        await SelectClient(initialContext, initialContext?.ToString("N") ?? Text["Entire exchange"], false);
+        await SelectClient(initialContext, initialContext?.ToString("N") ?? Text["Entire exchange"], false,
+            embeddedContext.HasValue ? null : initial.RepresentativeId, initialLoad: true);
         await ApplyUrl(false);
         UrlReady = true;
         WriteUrl(true);
@@ -306,37 +331,59 @@ public partial class LiveOperations
         catch (Exception e) { SearchFailure = Diagnostics.Report(e, "company-search"); SearchError = ErrorText(e); }
         finally { Busy = false; }
     }
-    private async Task SelectClient(Guid? id, string title, bool writeUrl = true)
+    private async Task SelectClient(Guid? id, string title, bool writeUrl = true, Guid? representative = null, bool initialLoad = false)
     {
         if (ActionBusy || InventoryBusy) return;
         var version = ++selectionVersion;
         inventoryTiles = null; ConfirmClearInventory = false; InventoryMessage = null; InventoryError = null;
         DeniedContext = null;
+        RepresentativeId = representative; Portfolio = null; OwnRepresentative = null; ContactTile = null;
+        RepresentativeResults = []; RepresentativeSearched = false; demoTiles = []; Page = 0;
         QueueLoading = true;
         Busy = true; Error = null; Failure = null; SupervisorFailure = null; QueueSamples = []; QueueError = null; InboundError = null; ObservationError = null; SearchError = null; Pending = null; HangupPending = null; ActionMessage = null; Rows = []; Cards = []; PortalCards = []; Supervisor = null; Clients = []; Searched = false;
         Context = id; ClientName = title; SelectedTileId = null; BoardAction = null;
         Observation = new(); Connection = null;
         if (writeUrl) WriteUrl();
-        if (!id.HasValue && Tab == "trunks") Tab = "extensions";
+        if (!id.HasValue && !representative.HasValue && Tab == "trunks") Tab = "extensions";
         StateHasChanged();
         try
         {
             if (Demo)
             {
                 Permissions = CustomerAccessPreview.Read(Navigation.Uri);
+                if (!Permissions.GlobalPanel && Permissions.PanelContexts.Count > 1) OwnRepresentative = CustomerAccessPreview.First;
+                if (representative.HasValue) { LoadPortfolioPreview(representative.Value); return; }
                 Context = Permissions.SelectContext(id);
                 if (Permissions.SingleContext.HasValue) { ClientName = Context!.Value.ToString("D"); WriteUrl(); }
                 if (!Permissions.Manager && Tab == "settings") Tab = "board";
                 LoadDemo(); return;
             }
-            Permissions = await Access.Permissions(lifetime.Token);
-            id = Permissions.SelectContext(id);
+            var permissions = await Access.Permissions(lifetime.Token);
+            if (version != selectionVersion) return;
+            var own = await Access.OwnRepresentative(permissions, lifetime.Token);
+            if (version != selectionVersion) return;
+            Permissions = permissions;
+            OwnRepresentative = own;
+            if (initialLoad && !id.HasValue) RepresentativeId ??= own;
+            if (RepresentativeId is { } selectedRepresentative)
+            {
+                var portfolio = await Access.Portfolio(selectedRepresentative, null, lifetime.Token);
+                if (version != selectionVersion) return;
+                Portfolio = portfolio;
+                StateHasChanged();
+                var catalogues = await Access.PortfolioCatalogues(portfolio.Companies.Keys, lifetime.Token);
+                if (version != selectionVersion) return;
+                Observation = AuthorizedObservation.ForPortfolio(catalogues, [], permissions);
+                Cards = Observation.Cards;
+                StateHasChanged();
+            }
+            else id = Permissions.SelectContext(id);
             Context = id;
             if (Permissions.SingleContext.HasValue) { ClientName = id!.Value.ToString("D"); WriteUrl(); }
             if (!Permissions.Manager && Tab == "settings") Tab = "board";
             var cards = id.HasValue ? await Access.Cards(id, lifetime.Token) : [];
             if (version != selectionVersion) return;
-            PortalCards = cards; Cards = cards;
+            PortalCards = cards; if (!RepresentativeId.HasValue) Cards = cards;
             AuthorizationChecked = DateTimeOffset.UtcNow;
             if (id is { } selected)
             {
@@ -366,7 +413,7 @@ public partial class LiveOperations
         }
         finally { if (version == selectionVersion) Busy = QueueLoading = false; }
     }
-    private Task Reload() => SelectClient(Context, ClientName);
+    private Task Reload() => SelectClient(Context, ClientName, representative: RepresentativeId);
     private Task ClearCompany() { SearchText = ""; return SelectClient(null, Text["Entire exchange"]); }
     private async Task Poll()
     {
@@ -391,7 +438,7 @@ public partial class LiveOperations
                     await ReadBoardConfiguration();
                 }
                 catch (Exception e) { if (version == selectionVersion) { ClearAuthorizedState(); Failure = Diagnostics.Report(e, "live-observation"); Error = ErrorText(e); } }
-                Page = Math.Min(Page, Pages - 1); StateHasChanged();
+                if (!Fill) Page = Math.Min(Page, Pages - 1); StateHasChanged();
             });
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
@@ -409,7 +456,7 @@ public partial class LiveOperations
         + Uri.EscapeDataString(new Uri(Navigation.Uri).PathAndQuery);
     private string OwnContextsUrl => Navigation.GetUriWithQueryParameters(Navigation.BaseUri, new Dictionary<string, object?> { ["preview"] = Demo ? "true" : null, ["previewaccess"] = Demo ? Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query).GetValueOrDefault("previewaccess").ToString() is { Length: > 0 } access ? access : null : null, ["tab"] = BoardPage ? null : (Tab == "board" ? null : Tab) });
     private Task OpenBoardSupport(OperatorTile tile) => OpenSupport("preferred-extension-missing",
-        Context ?? (Guid.TryParse(tile.Rows.FirstOrDefault()?.Account, out var id) ? id : Guid.Empty), $"{tile.Node} {tile.Title}");
+        Context ?? tile.ContextId ?? (Guid.TryParse(tile.Rows.FirstOrDefault()?.Account, out var id) ? id : Guid.Empty), $"{tile.Node} {tile.Title}");
 
     private async Task OpenSupport(string reason, Guid context, string resource)
     {
@@ -432,6 +479,7 @@ public partial class LiveOperations
     {
         inventoryTiles = null; Rows = []; Cards = []; PortalCards = []; Observation = new(); QueueSamples = []; InboundError = null; ObservationError = null;
         Pending = null; HangupPending = null; BoardAction = null; SelectedTileId = null; Connection = null; Supervisor = null;
+        Portfolio = null; OwnRepresentative = null; ContactTile = null; RepresentativeResults = []; demoTiles = [];
         Permissions = CurrentAuthorization.None; BoardConfiguration = new(); SettingsOpened = false;
     }
     private bool CanSuperviseTile(OperatorTile tile) => (Demo && Permissions.Manager) || tile.Rows.Any(row =>
@@ -496,6 +544,7 @@ public partial class LiveOperations
     private void LoadDemo()
     {
         Cards = [new() { Label = "Hugo · atendimento", Kind = EventsPanelCardKind.PEER, Channels = ["PJSIP/6007"] }, new() { Label = "Recepção", Kind = EventsPanelCardKind.PEER, Channels = ["PJSIP/1001"] }, new() { Label = "Comercial", Kind = EventsPanelCardKind.PEER, Channels = ["PJSIP/1002"] }, new() { Label = "Operadora · saída", Kind = EventsPanelCardKind.TRUNK, Channels = ["PJSIP/trunk-demo"] }, new() { Label = "Atendimento geral", Kind = EventsPanelCardKind.QUEUE, Channels = ["fila-demo"] }];
+        Cards[0].Channels.Add("^PJSIP/22222222222272228222222222222222");
         var now = DateTimeOffset.UtcNow;
         var tenant = Guid.Parse("11111111-1111-7111-8111-111111111111");
         Rows = [new("demo-call", "eveo-voip", "call", "PJSIP/6007-000000ab", "Up", "Cliente demonstração", "6007", tenant.ToString("N"), now.AddMinutes(-3), now, new Dictionary<string,string> { ["linkedid"] = "demo-linked-1" }),
@@ -579,6 +628,18 @@ public partial class LiveOperations
             legacyCard.Label = "0000006500"; legacyCard.Channels = ["0000006500"];
             Rows = Rows.Select(row => row.Details.GetValueOrDefault("queue") == "fila-demo"
                 ? row with { Details = new Dictionary<string, string>(row.Details) { ["queue"] = "0000006500" } } : row).ToArray();
+        }
+        if (demoQuery.ContainsKey("contactlimitpreview"))
+        {
+            var expiry = now.AddMinutes(5);
+            EndpointRegistration[] registrations =
+            [
+                new(tenant, Guid.Parse("33333333-3333-7333-8333-333333333333"), "6001", "6001 · Recepção", "eveo-alpha", now, expiry, null, null) { Capacity = new(5, 5, expiry) },
+                new(tenant, Guid.Parse("44444444-4444-7444-8444-444444444444"), "6002", "6002 · Comercial", "eveo-alpha", now, expiry, null, null) { Capacity = new(4, 5, expiry) },
+                new(tenant, Guid.Parse("55555555-5555-7555-8555-555555555555"), "6003", "6003 · Atendimento", "eveo", now, expiry, null, null) { Capacity = new(1, 1, expiry, ReplacesExisting: true), WebRtc = true }
+            ];
+            Cards = EndpointRegistration.Attach(Cards, registrations);
+            Rows = EndpointRegistration.Merge(Rows, registrations, now);
         }
         var demoObservation = AuthorizedObservation.Create(Cards, Rows, tenant);
         demoTiles = OperatorTile.Create(Cards, demoObservation.ByCard);

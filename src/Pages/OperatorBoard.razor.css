@@ -37,8 +37,19 @@ html .board-only .board-focus .board-trunks, html .board-only .board-focus .boar
 .board-queues ::deep .sui-skeleton-card { height:auto; }
 /* A taller card stretches its grid row; keep every card's content pinned to the top instead of the button's default vertical centering. */
 .board-tile { display:flex; flex-direction:column; justify-content:flex-start; align-items:stretch; width:100%; min-width:0; text-align:left; font:inherit; padding:6px 8px; border:1px solid var(--sui-border-strong); color:var(--sui-text-primary); background:var(--sui-surface-2); cursor:pointer; transition:background-color .2s,border-color .2s; }
-.board-tile.tone-online { background:color-mix(in srgb,var(--sui-color-success) 16%,var(--sui-surface)); }
-.board-tile.tone-registered { background:color-mix(in srgb,var(--sui-color-success) 6%,var(--sui-surface)); }
+/* Only extensions use the stronger connection scale. A queue with no callers also uses tone-online. */
+.board-grid { --peer-registered:36%; --peer-online:54%; }
+@supports (color:oklch(from green l c h)) {
+ .board-grid { --peer-green:oklch(from var(--sui-color-success) 74% .17 h); }
+}
+[data-sui-theme="dark"] .board-grid { --peer-registered:25%; --peer-online:35%; }
+.board-tile.tone-registered { background:color-mix(in srgb,var(--peer-green,var(--sui-color-success)) var(--peer-registered,6%),var(--sui-surface)); }
+.board-tile.tone-online { background:color-mix(in srgb,var(--peer-green,var(--sui-color-success)) var(--peer-online,16%),var(--sui-surface)); }
+:where(.board-grid) .board-tile:is(.tone-registered,.tone-online) { border-color:var(--sui-color-success); }
+.board-grid :is(.tone-registered,.tone-online) .tile-node { color:color-mix(in srgb,var(--sui-text-primary) 75%,var(--sui-color-success)); }
+/* Keep small alert labels legible on the more saturated green. */
+.board-grid .tone-online :is(.tile-failure,.tile-tag.is-likely) { color:color-mix(in srgb,var(--sui-color-error) 70%,var(--sui-text-primary)); }
+.board-grid .tone-online .tile-failure.is-ended { color:color-mix(in srgb,var(--sui-color-warning) 70%,var(--sui-text-primary)); }
 .board-tile.tone-dialing, .board-tile.tone-busy { background:color-mix(in srgb,var(--sui-color-warning) 22%,var(--sui-surface)); }
 .board-tile.tone-ringing { background:color-mix(in srgb,var(--sui-color-info) 20%,var(--sui-surface)); }
 .board-tile.tone-offline { background:color-mix(in srgb,var(--sui-color-error) 12%,var(--sui-surface)); }
@@ -51,6 +62,11 @@ html .board-only .board-focus .board-trunks, html .board-only .board-focus .boar
 .tone-online .tile-dot { background:var(--sui-color-success); }
 /* Hollow dot: registered, but qualify never confirmed the device answers. */
 .tone-registered .tile-dot { background:transparent; box-shadow:inset 0 0 0 2px var(--sui-color-success); }
+.board-grid :is(.tone-registered,.tone-online):not(.is-refusing) .tile-dot { width:12px; height:12px; }
+.board-grid .tone-online:not(.is-refusing) .tile-dot::before {
+ content:""; display:block; width:6px; height:3px; box-sizing:content-box; margin:3px auto 0;
+ border:solid var(--sui-surface); border-width:0 0 2px 2px; transform:rotate(-45deg);
+}
 .tone-dialing .tile-dot, .tone-busy .tile-dot { background:var(--sui-color-warning); }
 .tone-ringing .tile-dot { background:var(--sui-color-info); }
 .tone-offline .tile-dot { background:var(--sui-color-error); }
@@ -58,8 +74,19 @@ html .board-only .board-focus .board-trunks, html .board-only .board-focus .boar
 .is-refusing .tile-dot::after { content:""; position:absolute; left:2px; right:2px; top:50%; height:2px; margin-top:-1px; border-radius:1px; background:var(--sui-surface); }
 .tile-tag { flex:none; margin-left:auto; padding:0 5px; border-radius:3px; background:var(--sui-color-error); color:var(--sui-surface); font-size:10px; font-weight:700; line-height:16px; letter-spacing:.02em; }
 .tile-tag.is-likely { background:transparent; color:var(--sui-color-error); box-shadow:inset 0 0 0 1px var(--sui-color-error); }
-.tile-status, .tile-node { display:block; margin-top:3px; font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.tile-node { color:var(--sui-text-secondary); font-size:10px; }
+.tile-company { font-weight:600; }
+.tile-company, .tile-status, .tile-node { display:block; margin-top:3px; font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.tile-registration { display:flex; align-items:center; justify-content:space-between; gap:5px; margin-top:3px; }
+.tile-node { color:var(--sui-text-secondary); font-size:10px; margin-top:0; }
+.tile-registration ::deep .tile-contact-limit {
+ flex:none; height:18px; margin-block:-3px; margin-inline-end:-26px; padding-inline:5px; border-radius:4px;
+ background:var(--sui-color-warning); color:var(--sui-surface); font-size:11px; font-weight:700; font-variant-numeric:tabular-nums;
+}
+/* The SUI menu keeps its 44px touch target. The chip belongs to the details button below it. */
+@media (pointer:coarse), (max-width:599.98px) {
+ .tile-registration ::deep .tile-contact-limit { margin-block:10px -2px; }
+ .tile-registration:has(.tile-contact-limit) .tile-node { white-space:normal; overflow-wrap:anywhere; }
+}
 .tile-channel { display:block; margin-top:5px; padding-top:4px; border-top:1px solid var(--sui-border); font-size:11px; overflow-wrap:anywhere; }
 .board-sidebar { display:grid; gap:14px; min-width:0; }
 .board-trunks, .board-queues { display:grid; gap:6px; padding:8px; max-height:42vh; overflow-y:auto; }
@@ -83,6 +110,9 @@ html .board-only .board-focus .board-trunks, html .board-only .board-focus .boar
  .board-splitter:focus-visible { outline:2px solid var(--sui-color-primary); outline-offset:-2px; }
 }
 .board-empty { padding:12px; margin:0; font-size:12px; color:var(--sui-text-secondary); }
+.board-paging ::deep .sui-pagination { width:100%; padding:2px 8px; gap:4px; font-variant-numeric:tabular-nums; }
+.board-paging ::deep .sui-pagination__controls { gap:2px; }
+.board-trunks, .board-queues { grid-template-columns:minmax(0,1fr); }
 .board-paging { display:flex; align-items:center; justify-content:space-between; font-size:12px; background:var(--sui-surface); }
 @media(max-width:900px) {
  .board-columns { grid-template-columns:1fr; }

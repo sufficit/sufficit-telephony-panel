@@ -81,12 +81,47 @@ agrupar aliases e ocultar recursos. Ao filtrar empresa, os cartões autorizados 
 portal continuam sendo a base; as regras de apresentação são aplicadas depois.
 Não há inferência automática por prefixos nem fabricação de cadastro ausente.
 
+Ao selecionar uma empresa, `GET /telephony/panel/cards?contextid=<guid>` traz
+todos os ramais ativos no cadastro, inclusive os que nunca emitiram eventos.
+A mesa renova o catálogo a cada minuto e mantém os filtros de exibição.
+Cada ramal sem observação aparece com estado desconhecido e permite abrir
+**Contatos PJSIP** conforme as permissões do operador.
+
+Quando o ramal atinge ou ultrapassa o limite de contatos PJSIP, o cartão mostra
+um selo âmbar com o ícone de dispositivos e a ocupação, por exemplo **5/5**.
+Telefone PJSIP e WebRTC compartilham o limite do ramal em todos os servidores.
+Com CGNAT ativo, o registro mais recente substitui o anterior. A mesa mantém
+o estado de conexão e os detalhes dos contatos, sem exibir o selo **1/1**.
+A cor de conexão permanece independente. A mesa oculta o selo quando a contagem
+perde a validade ou a API não informa a capacidade.
+
+A mesa combina os registros PJSIP e os eventos com o cadastro pelo GUID do ramal.
+O número curto identifica o ramal apenas dentro da empresa. Os canais numéricos
+legados de dez dígitos com prefixo `00` continuam vinculados ao mesmo ramal.
+Um dispositivo visto em vários servidores ocupa um cartão. Telefone e WebRTC
+mantêm cartões separados quando há evidência dos dois dispositivos.
+
 Na visão central, canais técnicos como `Local/...;1` e `Local/...;2` não geram
 cartões de ramal. Permanecem na aba Canais e na correlação das chamadas. Cartões
 derivados de canais usam apenas identidades SIP/PJSIP/IAX2; o sufixo hexadecimal
 da instância do canal é removido, sem truncar sufixos não hexadecimais do endpoint.
 Isso não classifica automaticamente ramal versus tronco: as regras FOP continuam
 responsáveis por essa distinção. Não há limpeza do inventário na atualização.
+
+### Presença nas carteiras
+
+O painel atualiza os contatos PJSIP separadamente das consultas de chamadas e das
+filas. A cada ciclo, consulta chamadas de entrada de até seis empresas da carteira,
+priorizando as que têm chamada no fluxo. O aviso de cobertura parcial indica que
+as contagens de chamadas podem estar incompletas. Uma falha ou demora nessa
+consulta preserva os registros válidos dos ramais.
+
+Para o SIP legado do Google, o coletor publica a cada cinco minutos uma leitura
+privada separada em `/var/lib/sufficit-telephony-panel/migration/legacy-sip.json`.
+O painel exige a mesma empresa e o mesmo GUID do ramal no cadastro autorizado,
+descarta dados com mais de seis minutos e respeita eventos de baixa posteriores.
+Um aparelho sem monitoramento de alcance pode estar registrado. A ausência de
+evidência também pode significar que uma fonte está indisponível.
 
 ## Interação e limites
 
@@ -103,8 +138,19 @@ responsáveis por essa distinção. Não há limpeza do inventário na atualiza�
 - Na página dedicada, Clique/Enter abre detalhes em um popup sobre o mosaico,
   sem acrescentar conteúdo abaixo nem sair da página. Nenhuma operação telefônica
   é disparada. Ouvir/Sussurrar mantém confirmação por canal.
-- Paginação de 120 ramais por página; até 40 troncos e 40 filas
-  na coluna lateral, com aviso quando excedidos. Refine filtros para os demais.
+- Paginação de 120 ramais, 40 troncos e 40 filas por página, com navegação independente.
+- Em **Filtros → Representante**, o gerente pesquisa por nome ou identificador.
+  O botão **Copiar link da carteira** gera `/board?representativeid=<guid>` sem
+  filtros locais. Quem abre o link entra com sua própria conta. Um representante
+  com uma concessão direta usa a carteira ativa expandida pelo serviço de telefonia.
+  A consulta inclui a própria empresa e os representados diretos. Não há expansão
+  recursiva nem concessão de supervisão pelo link.
+- Os cartões da carteira exibem a empresa, inclusive sem atividade. A descoberta
+  exige contexto comprovado e a visão da carteira não usa o inventário global.
+- Na mesa e na aba **Ramais**, o código SIP de dez dígitos aparece junto do
+  número curto quando há uma observação SIP autorizada. A busca aceita o
+  código completo com os zeros iniciais. A tela não deduz o prefixo a partir
+  do ramal curto, que pode se repetir em várias empresas.
 - Grid com rolagem local, colunas adaptativas e duas colunas no celular; lateral
   abaixo da grade em telas estreitas. O detalhe mostra até 100 canais, com aviso.
 - Estado derivado e agrupamento reutilizam o snapshot autorizado. Não existem
@@ -395,6 +441,26 @@ identidade, terminado ou desconectado não permite ação. Aceitação não apag
 canal antecipadamente: a atualização vem do evento real. Falha não provoca
 repetição automática. Testes usam fixtures/transportes simulados, sem encerrar
 chamadas reais.
+
+## Contatos PJSIP do ramal
+
+Abra o cartão do ramal e selecione **Contatos PJSIP**. A aba exige uma empresa e
+um único ramal identificados pelo painel. Ao abrir a aba, clicar em **Atualizar**
+ou concluir um descarte, o painel consulta `GET /Telephony/EndPoint/Contact`
+com os identificadores da empresa e do ramal. A API lê os registros vigentes no banco
+de todos os servidores, incluindo WebRTC. Cada linha representa um registro. Mesmo
+IP e porta podem aparecer em várias linhas com identificadores SIP `line` diferentes.
+O aparelho declara seu próprio nome e um registro vigente não garante que ele atenda.
+
+O painel verifica o acesso à empresa. A API do ramal exige `telephonyclient` ou
+permissão de gestão dos ramais para consultar os contatos. O campo `canDiscard`
+habilita **Descartar** e **Descartar todos** para quem tem `dialplanupdate` no
+cliente e para gerentes internos. A ação envia as versões das linhas selecionadas
+para `POST /Telephony/EndPoint/Contact/Discard`. A API verifica a permissão novamente,
+valida o vínculo entre empresa e ramal e registra o operador e o total descartado.
+Se um registro selecionado mudou ou expirou, a API recusa o lote inteiro e o painel
+consulta a lista novamente. Novos registros ficam preservados. Os aparelhos podem
+voltar a aparecer assim que se registrarem de novo.
 
 ## Chamadas recebidas por DID
 

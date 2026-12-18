@@ -102,7 +102,7 @@
             <div class="tools">
                 @if (Manager && !Preview && !Impersonating)
                 {
-                    <a href="migration" data-enhance-nav="false">@Text["Extension migration"]</a>
+                    <SUIButton Href="migration" VariantValue="SUIVariant.Outlined" data-enhance-nav="false">@Text["Extension migration"]</SUIButton>
                 }
                 <SUIButton OnClick="ToggleSound" VariantValue="SUIVariant.Outlined">@(Sound ? Text["Mute alerts"] : Text["Enable sounds"])</SUIButton>
                 <SUIButton OnClick="Refresh" Disabled="Busy" VariantValue="SUIVariant.Filled" StartIcon="@SUIIcons.Refresh">@Text["Refresh"]</SUIButton>
@@ -169,6 +169,7 @@
     }
     </main>
     <SUIToastHost />
+    <SUISnackbarHost />
     @if (!BoardPage) { <footer><span>@Text["Sufficit Telephony Panel · testing on Eveo"]</span><span>@Text["Internal manager access · per-customer permissions"]</span></footer> }
 </div>
 </SUIThemeProvider>

@@ -19,6 +19,7 @@ INVENTORY = Path("/mnt/sufficit/sufficit-servers")
 TZ = ZoneInfo("America/Sao_Paulo")
 ORDER = ["Migrar", "Validar", "Nos dois", "Só Alpha", "Sem contato", "Revisar cadastro"]
 REFERENCE = "8feba183286e9786d206761929568e9f70d3fb10703f6be0fb6ec86af77f2bca"
+PJSIP_MONITORING_ACCOUNTS = {("eveo-alpha", "sufficit-zbx-alpha"), ("eveo", "sufficit-zbx-eveo")}
 
 def read_reference():
     # O original é imutável. As marcações da equipe pertencem à cópia de trabalho.
@@ -104,6 +105,8 @@ SELECT LOWER(SUBSTRING_INDEX(id,';',1)),reg_server,MAX(FLOOR(UNIX_TIMESTAMP(upda
     regs=collections.defaultdict(dict)
     for ident,server,t in lines[1:]:
         node={"google-voip":"google","eveo-alpha-voip":"eveo-alpha"}.get(server,server)
+        if (node, ident) in PJSIP_MONITORING_ACCOUNTS:
+            continue
         uid=uuid.UUID(ident).hex
         regs[node][uid]=max(regs[node].get(uid,0),int(t))
     if not regs.get("eveo-alpha"):
@@ -117,22 +120,44 @@ def catalogue(g,regs,ref):
         raise ValueError("Código de ramal inválido")
     cset=",".join("'"+c+"'" for c in codes)
     ids=",".join("'"+str(uuid.UUID(i))+"'" for i in set(ref)|set(regs.get("google",{})))
-    rows=query(f"""SELECT LOWER(REPLACE(e.id,'-','')),e.titulo,LOWER(REPLACE(e.idcliente,'-','')),
-          HEX(CONVERT(TRIM(a.valor) USING utf8mb4))
-      FROM suff_extensao e LEFT JOIN intranet.relacionamento_Atributo a
-        ON a.idcontato=e.idcliente AND a.chave='titulo'
-     WHERE e.deleted_at_utc IS NULL AND (e.titulo IN ({cset}) OR e.id IN ({ids}));""")
+    prefixes=",".join(str(n) for n in sorted({int(c[:6]) for c in codes}))
+    # A short title identifies an extension only within the customer linked to the prefix.
+    rows=query(f"""WITH legacy_codes AS (
+        SELECT id, titulo AS code FROM suff_extensao
+         WHERE deleted_at_utc IS NULL AND titulo IN ({cset})
+        UNION
+        SELECT e.id, l.login_alias FROM telp_endpoints_alias l
+          JOIN suff_extensao e ON e.id=l.extension_id
+           AND l.contextid=fn_guid_text_to_bin(e.idcliente)
+         WHERE e.deleted_at_utc IS NULL AND l.deleted_at_utc IS NULL
+           AND (l.login_alias IN ({cset})
+                OR (l.extension_id IN ({ids}) AND l.login_alias REGEXP '^[0-9]{{10}}$'))
+        UNION
+        SELECT e.id, CONCAT(LPAD(m.codigo,6,'0'),e.titulo) FROM suff_mappings m
+          JOIN suff_extensao e ON e.idcliente=fn_guid_bin_to_text(m.idcontexto)
+         WHERE e.deleted_at_utc IS NULL AND m.codigo IN ({prefixes})
+           AND e.titulo REGEXP '^[0-9]{{4}}$'
+           AND CONCAT(LPAD(m.codigo,6,'0'),e.titulo) IN ({cset})
+    ), endpoint_codes AS (
+        SELECT id, GROUP_CONCAT(code ORDER BY code) AS codes FROM legacy_codes GROUP BY id
+    )
+    SELECT LOWER(REPLACE(e.id,'-','')),e.titulo,LOWER(REPLACE(e.idcliente,'-','')),
+           HEX(CONVERT(TRIM(a.valor) USING utf8mb4)),COALESCE(c.codes,'')
+      FROM suff_extensao e LEFT JOIN endpoint_codes c ON c.id=e.id
+      LEFT JOIN intranet.relacionamento_Atributo a ON a.idcontato=e.idcliente AND a.chave='titulo'
+     WHERE e.deleted_at_utc IS NULL AND (c.id IS NOT NULL OR e.id IN ({ids}));""")
     catalog={}
-    for uid,code,cid,name in rows:
+    for uid,title,cid,name,legacy_codes in rows:
         if uid in catalog: raise ValueError("Cadastro ambíguo. Conferir os nomes dos clientes.")
-        catalog[uid]=dict(code=code,cid=uuid.UUID(cid).hex,name=' '.join(bytes.fromhex(name).decode().split()) if name!='NULL' else '')
+        catalog[uid]=dict(title=title,codes=set(legacy_codes.split(',')) if legacy_codes else set(),
+                          cid=uuid.UUID(cid).hex,name=' '.join(bytes.fromhex(name).decode().split()) if name!='NULL' else '')
     return catalog
 
-def classify(s,g,a,boot,review=False,other=False):
+def classify(sip_statuses,g,a,boot,review=False,other=False):
     if review or other: return "Revisar cadastro"
-    if a: return "Nos dois" if s or g else "Só Alpha"
-    if s in ("OK","Unmonitored") or (g and g>=boot):return "Migrar"
-    if s or g:return "Validar"
+    if a: return "Nos dois" if sip_statuses or g else "Só Alpha"
+    if sip_statuses.intersection(("OK","Unmonitored")) or (g and g>=boot):return "Migrar"
+    if sip_statuses or g:return "Validar"
     return "Sem contato"
 
 def compare(ref,google,regs,cat):
@@ -140,23 +165,58 @@ def compare(ref,google,regs,cat):
     old=regs.get("google",{});alpha=regs.get("eveo-alpha",{})
     other={uid for node,uids in regs.items() if node not in ("google","eveo-alpha") for uid in uids}
     bycode=collections.defaultdict(list)
-    for uid,r in cat.items():bycode[r["code"]].append(uid)
+    for uid,r in cat.items():
+        for code in r["codes"]:
+            bycode[code].append(uid)
     if any(len(bycode[c])!=1 for c in sip):
         raise ValueError("Código SIP sem correspondência única. Conferir o cadastro antes de classificar.")
-    ids=set(ref)|set(old)|{bycode[c][0] for c in sip}
+    sip_by_id=collections.defaultdict(dict)
+    for code,status in sip.items():
+        sip_by_id[bycode[code][0]][code]=status
+    ids=set(ref)|set(old)|set(sip_by_id)
+    info={'OK':'SIP OK','Unmonitored':'SIP sem monitoramento','UNREACHABLE':'SIP sem resposta','LAGGED':'SIP lento','UNKNOWN':'SIP incerto','?':'SIP incerto'}
     rows=[]
     for uid in sorted(ids):
-        item=ref.get(uid) or dict(cat.get(uid,dict(name='Cadastro ausente',code='—',cid='—')),line='—',old='Fora da lista')
-        c=item['code']
-        review=uid not in cat or not cat[uid]['name'] or (cat[uid]['cid'],cat[uid]['code'])!=(item['cid'],c)
-        s=sip.get(c) if bycode.get(c)==[uid] else None
+        entry=cat.get(uid)
+        contacts=sip_by_id.get(uid,{})
+        item=ref.get(uid)
+        review=not entry or not entry['name']
+        if item is not None:
+            review=review or entry['cid']!=item['cid'] or item['code'] not in entry['codes']
+        elif entry is not None:
+            code=min(contacts) if contacts else entry['title']
+            if not contacts and len(entry['codes'])==1:
+                code=next(iter(entry['codes']))
+            item=dict(name=entry['name'],code=code,cid=entry['cid'],line='—',old='Fora da lista')
+        else:
+            item=dict(name='Cadastro ausente',code='—',cid='—',line='—',old='Fora da lista')
+        sip_statuses=set(contacts.values())
         g=old.get(uid);a=alpha.get(uid)
-        state=classify(s,g,a,boot,review,uid in other)
-        info={'OK':'SIP OK','Unmonitored':'SIP sem monitoramento','UNREACHABLE':'SIP sem resposta','LAGGED':'SIP lento','UNKNOWN':'SIP incerto','?':'SIP incerto'}
-        signals=[info[s]] if s else []
+        state=classify(sip_statuses,g,a,boot,review,uid in other)
+        signals=list(dict.fromkeys(label for status,label in info.items() if status in sip_statuses))
         if g:signals.append('PJSIP após reinício' if g>=boot else 'PJSIP anterior ao reinício')
         rows.append(dict(item,eid=uid,signals=' + '.join(signals) or '—',alpha=bool(a),state=state))
     return sorted(rows,key=lambda x:(ORDER.index(x["state"]),x["name"].casefold(),x["code"]))
+
+def legacy_evidence(google,cat):
+    # Use only a current SIP login or original extension title, never a reconstructed
+    # prefix or a number from the migration spreadsheet. The web app gets no addresses.
+    peers=google["sip"]
+    if not peers:return []
+    if len(peers)>1500 or any(not re.fullmatch("[0-9]{10}",code) for code in peers):
+        raise ValueError("Lista SIP inválida")
+    codes=",".join("'"+code+"'" for code in peers)
+    verified=query(f"""SELECT LOWER(REPLACE(e.id,'-','')),LOWER(REPLACE(e.idcliente,'-','')),e.titulo
+      FROM suff_extensao e WHERE deleted_at_utc IS NULL AND e.titulo IN ({codes})
+    UNION
+    SELECT LOWER(REPLACE(e.id,'-','')),LOWER(REPLACE(e.idcliente,'-','')),l.login_alias
+      FROM telp_endpoints_alias l JOIN suff_extensao e ON e.id=l.extension_id AND l.contextid=fn_guid_text_to_bin(e.idcliente)
+     WHERE e.deleted_at_utc IS NULL AND l.deleted_at_utc IS NULL AND l.login_alias IN ({codes});""")
+    owners=collections.defaultdict(set)
+    for eid,cid,code in verified:owners[code].add((eid,cid))
+    return [dict(endpointId=str(uuid.UUID(eid)),contextId=str(uuid.UUID(cid)),code=code,status=peers[code])
+            for code,links in owners.items() if len(links)==1 for eid,cid in links
+            if eid in cat and cat[eid]["cid"]==cid and code in cat[eid]["codes"]]
 
 INSTALL = """
 import os, grp, pathlib, socket, sys, tempfile, json, time
@@ -174,26 +234,37 @@ directory.mkdir(mode=0o750,exist_ok=True)
 if directory.stat().st_uid!=0: raise SystemExit(7)
 os.chown(directory,0,group)
 os.chmod(directory,0o750)
-target=directory/'current.json'
-if target.exists() and json.loads(target.read_bytes())["ts"]>data["ts"]: raise SystemExit(8)
-fd,temp=tempfile.mkstemp(dir=directory)
-try:
-    with os.fdopen(fd,'wb') as f:
-        f.write(payload)
-        f.flush()
-        os.fchown(f.fileno(),0,group)
-        os.fchmod(f.fileno(),0o640)
-        os.fsync(f.fileno())
-    os.replace(temp,target)
-finally:
-    pathlib.Path(temp).unlink(missing_ok=True)
+def install(filename,content):
+    target=directory/filename
+    if target.exists() and json.loads(target.read_bytes())["ts"]>content["ts"]: raise SystemExit(8)
+    fd,temp=tempfile.mkstemp(dir=directory)
+    try:
+        with os.fdopen(fd,'wb') as f:
+            f.write(json.dumps(content,ensure_ascii=True).encode())
+            f.flush()
+            os.fchown(f.fileno(),0,group)
+            os.fchmod(f.fileno(),0o640)
+            os.fsync(f.fileno())
+        os.replace(temp,target)
+    finally:
+        pathlib.Path(temp).unlink(missing_ok=True)
+legacy=data.pop("legacySip",None)
+install("current.json",data)
+if legacy is not None: install("legacy-sip.json",legacy)
 """
 def collect():
     def stamp(t):return dt.datetime.fromtimestamp(t,TZ)
     ref=read_reference()
     g,ts,regs=live()
-    rows=compare(ref,g,regs,catalogue(g,regs,ref))
-    return dict(ts=ts,rows=rows,states=ORDER,date=stamp(ts).strftime("%d/%m/%Y às %Hh%M"),
+    cat=catalogue(g,regs,ref)
+    rows=compare(ref,g,regs,cat)
+    try:
+        legacy=dict(ts=g["ts"],rows=legacy_evidence(g,cat))
+    except (RuntimeError, ValueError, subprocess.TimeoutExpired):
+        # Keep the independent report available. Never renew old SIP evidence.
+        legacy=None
+        print("Coleta SIP complementar indisponível. O painel descartará os registros vencidos.")
+    return dict(ts=ts,rows=rows,legacySip=legacy,states=ORDER,date=stamp(ts).strftime("%d/%m/%Y às %Hh%M"),
                 sip=stamp(g["ts"]).strftime("%H:%M:%S"),pjsip=stamp(ts).strftime("%H:%M:%S"),
                 boot=stamp(g["boot"]).strftime("%d/%m às %Hh%M"),base=len(ref))
 

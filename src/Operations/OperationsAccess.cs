@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 using Microsoft.AspNetCore.Components.Authorization;
 using Sufficit.Telephony.Panel;
@@ -8,13 +9,13 @@ using Sufficit.Identity.Authorization;
 namespace Sufficit.Telephony.Panel.Operations;
 
 /// <summary>All upstream access remains server-side and acts as the current user.</summary>
-public sealed class OperationsAccess(AuthenticationStateProvider authentication, PanelSessions sessions,
-    OperationsPool pool, OperationsApi api, SupervisionPrefixPolicy prefixes, ILogger<OperationsAccess> logger)
+public sealed partial class OperationsAccess(AuthenticationStateProvider authentication, PanelSessions sessions,
+    OperationsPool pool, OperationsApi api, SupervisionPrefixPolicy prefixes, ILogger<OperationsAccess> logger, IConfiguration? configuration = null)
 {
     public async Task<Guid?> InitialContext(Guid? context, CancellationToken ct) =>
         await sessions.InitialContextAsync((await authentication.GetAuthenticationStateAsync()).User, context, ct);
 
-    private readonly Dictionary<Guid, (DateTimeOffset Expires, EventsPanelCardInfo[] Cards)> catalogues = new();
+    private readonly ConcurrentDictionary<Guid, (DateTimeOffset Expires, EventsPanelCardInfo[] Cards)> catalogues = new();
     private async Task<EventsPanelCardInfo[]> Catalogue(Guid context, CancellationToken ct)
     {
         if (catalogues.TryGetValue(context, out var entry) && entry.Expires > DateTimeOffset.UtcNow) return entry.Cards;
@@ -58,7 +59,24 @@ public sealed class OperationsAccess(AuthenticationStateProvider authentication,
     public async Task<CurrentAuthorization> Permissions(CancellationToken ct) =>
         await sessions.AuthorizationAsync((await authentication.GetAuthenticationStateAsync()).User, ct);
 
-    private readonly Dictionary<Guid, (DateTimeOffset Until, EndpointRegistration[] Rows)> registrations = new();
+    private readonly ConcurrentDictionary<Guid, (DateTimeOffset Until, EndpointRegistration[] Rows)> registrations = new();
+    public async Task<EndpointContactSnapshot> Contacts(EndpointContactTarget target, CancellationToken ct)
+    {
+        if (!(await Permissions(ct)).CanRead(target.ContextId)) throw new UnauthorizedAccessException();
+        var snapshot = await api.Contacts(await Token(ct), target, ct);
+        if (!(await Permissions(ct)).CanRead(target.ContextId)) throw new UnauthorizedAccessException();
+        return snapshot;
+    }
+
+    public async Task DiscardContacts(EndpointContactTarget target, string[] revisions, CancellationToken ct)
+    {
+        // Recheck access to this board. The extension API enforces the caller's dial plan entitlement.
+        if (!(await Permissions(ct)).CanRead(target.ContextId)) throw new UnauthorizedAccessException();
+        await api.DiscardContacts(await Token(ct), target, revisions, ct);
+        registrations.TryRemove(target.ContextId, out _);
+        registrations.TryRemove(Guid.Empty, out _);
+    }
+
     private async Task<EndpointRegistration[]> Registrations(Guid? context, CancellationToken ct)
     {
         var key = context ?? Guid.Empty;
@@ -68,10 +86,34 @@ public sealed class OperationsAccess(AuthenticationStateProvider authentication,
         registrations[key] = (DateTimeOffset.UtcNow.AddSeconds(10), rows);
         return rows.Where(r => r.Current(DateTimeOffset.UtcNow)).ToArray();
     }
+    public async Task<Dictionary<Guid, EventsPanelCardInfo[]>> PortfolioCatalogues(IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    {
+        var permissions = await Permissions(ct);
+        if (ids.Count is 0 or > 1000 || !ids.All(permissions.CanRead)) throw new UnauthorizedAccessException();
+        foreach (var removed in catalogues.Keys.Except(ids).ToArray()) catalogues.TryRemove(removed, out _);
+        var scoped = new Dictionary<Guid, EventsPanelCardInfo[]>();
+        var total = 0;
+        foreach (var batch in ids.Chunk(6))
+        {
+            var replies = await Task.WhenAll(batch.Select(async id => (id, cards: await Catalogue(id, ct))));
+            foreach (var (id, cards) in replies)
+            {
+                total += cards.Length;
+                if (total > 10000) throw new InvalidOperationException("Há mais de 10.000 recursos. Selecione uma empresa.");
+                scoped[id] = cards;
+            }
+        }
+        if (!ids.All((await Permissions(ct)).CanRead)) throw new UnauthorizedAccessException();
+        return scoped;
+    }
+
+    private static bool NeedsInbound(EventsPanelCardInfo[] cards) =>
+        cards.Any(c => c.Kind == EventsPanelCardKind.PEER || InboundCatalogueEntry.State(c.Channels) is not null
+            && c.Channels.Single().StartsWith("entry:did:", StringComparison.Ordinal));
     public bool InboundUnavailable { get; private set; }
     private async Task<ObservedResource[]> InboundRows(Guid context, EventsPanelCardInfo[] cards, ObservedResource[] rows, CancellationToken ct)
     {
-        if (!cards.Any(c => c.Kind == EventsPanelCardKind.PEER || InboundCatalogueEntry.State(c.Channels) is not null && c.Channels.Single().StartsWith("entry:did:", StringComparison.Ordinal))) return rows;
+        if (!NeedsInbound(cards)) return rows;
         var sources = await api.Inbound(await Token(ct), context, ct);
         if (!(await Permissions(ct)).CanRead(context)) throw new UnauthorizedAccessException();
         var now = DateTimeOffset.UtcNow;
@@ -79,12 +121,32 @@ public sealed class OperationsAccess(AuthenticationStateProvider authentication,
         return InboundCallSnapshot.Merge(rows, sources.Where(s => s.Fresh(now)).SelectMany(s => s.Calls).Where(c => c.Fresh(now)))
             .Concat(InboundCallSnapshot.IdleEvidence(cards, sources, context, now)).ToArray();
     }
-    public async Task<AuthorizedObservation> Observation(Guid? context, EventsPanelCardInfo[] cards, CancellationToken ct)
+    public async Task<AuthorizedObservation> Observation(Guid? context, EventsPanelCardInfo[] cards, CancellationToken ct, RepresentativePortfolio? portfolio = null)
     {
         var permissions = await Permissions(ct);
         context = permissions.SelectContext(context);
         var connection = await Connection(ct);
         var rows = connection.Connected ? connection.Projection.Snapshot(DateTimeOffset.UtcNow) : [];
+        if (portfolio is not null || context is null && !permissions.GlobalPanel)
+        {
+            portfolio?.Check(permissions);
+            var ids = portfolio is null ? permissions.PanelContexts.ToArray() : portfolio.Companies.Keys.ToArray();
+            var scoped = await PortfolioCatalogues(ids, ct);
+            var token = await Token(ct);
+            var presence = await PortfolioRegistrations(token, ids, permissions.Manager, ct);
+            rows = await PortfolioCalls(token, scoped, rows, ct);
+            permissions = await Permissions(ct);
+            portfolio?.Check(permissions);
+            if (!permissions.PanelAllowed || !ids.All(permissions.CanRead)) throw new UnauthorizedAccessException();
+            var now = DateTimeOffset.UtcNow;
+            var current = presence.Where(r => r.Current(now)).ToLookup(r => r.ContextId);
+            foreach (var id in ids) scoped[id] = EndpointRegistration.Attach(scoped[id], current[id]);
+            rows = EndpointRegistration.Merge(rows, current.SelectMany(g => g), now);
+            var view = AuthorizedObservation.ForPortfolio(scoped, rows, permissions);
+            await AddLegacySip(view, null, rows, ct);
+            return view;
+        }
+        RegistrationUnavailable = false;
         // Registration is a separate read-only snapshot: idle realtime PJSIP contacts may emit no AMI events.
         // Never store it in the shared stream or infer an account from a channel display number.
         if (context.HasValue || permissions.Manager)
@@ -98,29 +160,19 @@ public sealed class OperationsAccess(AuthenticationStateProvider authentication,
             if (context.HasValue) cards = EndpointRegistration.Attach(cards, presence);
         }
         InboundUnavailable = false;
-        if (context is { } inboundContext) rows = await InboundRows(inboundContext, cards, rows, ct);
-        if (permissions.Manager) rows = AuthorizedObservation.InheritCallAccounts(rows);
-        if (permissions.Manager)
-            return context is { } managerContext ? AuthorizedObservation.Create(cards, rows, managerContext)
-                : AuthorizedObservation.ForManager(rows);
-        if (context is null && !permissions.GlobalPanel)
+        if (context is { } inboundContext)
         {
-            foreach (var removed in catalogues.Keys.Where(id => !permissions.CanRead(id)).ToArray()) catalogues.Remove(removed);
-            var scoped = new Dictionary<Guid, EventsPanelCardInfo[]>();
-            var total = 0;
-            foreach (var id in permissions.PanelContexts.Order())
-            {
-                var catalogue = await Catalogue(id, ct);
-                total += catalogue.Length;
-                if (total > 10000) throw new InvalidOperationException("Há mais de 10.000 recursos. Selecione uma empresa.");
-                var presence = await Registrations(id, ct);
-                rows = await InboundRows(id, catalogue, rows, ct);
-                scoped[id] = EndpointRegistration.Attach(catalogue, presence);
-                rows = EndpointRegistration.Merge(rows, presence, DateTimeOffset.UtcNow);
-            }
+            try { rows = await InboundRows(inboundContext, cards, rows, ct); }
+            catch (Exception ex) when (SourceUnavailable(ex, ct)) { InboundUnavailable = true; }
             permissions = await Permissions(ct);
-            return AuthorizedObservation.ForPortfolio(scoped, rows, permissions);
+            permissions.SelectContext(inboundContext);
+            var selected = permissions.Manager
+                ? AuthorizedObservation.Create(cards, AuthorizedObservation.InheritCallAccounts(rows), inboundContext)
+                : AuthorizedObservation.ForCustomer(cards, rows, permissions, inboundContext);
+            await AddLegacySip(selected, inboundContext, rows, ct);
+            return selected;
         }
+        if (permissions.Manager) return AuthorizedObservation.ForManager(AuthorizedObservation.InheritCallAccounts(rows));
         return AuthorizedObservation.ForCustomer(cards, rows, permissions, context);
     }
     public async Task<OperationsConnection> Connection(CancellationToken ct) =>

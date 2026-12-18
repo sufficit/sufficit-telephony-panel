@@ -12,7 +12,6 @@
   <ItemGroup>
     <ProjectReference Include="../../sufficit-identity-client/authorization/Sufficit.Identity.Authorization.Client.csproj" />
     <EmbeddedResource Include="Localization/Portuguese.json" />
-    <EmbeddedResource Include="Migration/Index.html" />
     <ProjectReference Include="../../sufficit-ami-events/streaming/Sufficit.Telephony.Streaming.csproj" />
     <Content Remove="appsettings.*.json" />
     <None Include="appsettings.*.json" />
@@ -20,6 +19,7 @@
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.15" />
     <ProjectReference Include="../../sufficit-blazor-ui/src/Sufficit.Blazor.UI.csproj" />
     <ProjectReference Include="../../sufficit-telephony-panel-core/src/Sufficit.Telephony.Panel.Core.csproj" />
+    <Compile Include="../../sufficit-base/src/Telephony/InternalNumber.cs" Link="Contracts/InternalNumber.cs" />
     <Compile Include="../../sufficit-base/src/Telephony/Monitor/TelephonyMonitorActionRequest.cs" Link="Contracts/TelephonyMonitorActionRequest.cs" />
     <Compile Include="../../sufficit-base/src/Telephony/Monitor/TelephonyMonitorActionMode.cs" Link="Contracts/TelephonyMonitorActionMode.cs" />
   </ItemGroup>

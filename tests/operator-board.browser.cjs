@@ -2,16 +2,45 @@ const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const { assertPreviewTrunks } = require('./board-preview.cjs');
 const fs = require('node:fs');
+
+async function assertExtensionColors(page, theme) {
+    const grid = page.locator(`[data-sui-theme="${theme}"] .board-grid`);
+    await grid.locator('.tone-registered').first().waitFor();
+    const [unknown, registered, online] = await grid.evaluate(element => {
+        // Normalize color-mix() results to 8-bit sRGB, regardless of CSS serialization.
+        const context = document.createElement('canvas').getContext('2d');
+        return ['unknown', 'registered', 'online'].map(tone => {
+            const tile = element.querySelector('.tone-' + tone);
+            context.fillStyle = getComputedStyle(tile).backgroundColor;
+            context.fillRect(0, 0, 1, 1);
+            const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
+            return {
+                green: green - Math.max(red, blue),
+                check: getComputedStyle(tile.querySelector('.tile-dot'), '::before').content !== 'none',
+                label: tile.querySelector('.tile-status').innerText
+            };
+        });
+    });
+    assert(unknown.green <= 0, 'Missing evidence stays neutral');
+    assert(registered.green >= 12, 'Registration must be visible across the card, beyond a subtle tint');
+    assert(online.green > registered.green, 'Confirmed reachability has the strongest green');
+    assert.deepEqual([unknown.check, registered.check, online.check], [false, false, true]);
+    assert.equal(new Set([unknown.label, registered.label, online.label]).size, 3);
+}
+
 (async () => {
     const browser = await chromium.launch({ headless: true });
     try {
-        const page = await browser.newPage({ viewport: { width: 1977, height: 1043 }, reducedMotion: 'reduce' });; await page.addInitScript(() => { if (!localStorage.getItem('telephony-panel-language-v2')) localStorage.setItem('telephony-panel-language-v2', 'en'); }); // English fixtures; product default is pt-BR
+        const page = await browser.newPage({ viewport: { width: 1977, height: 1043 }, reducedMotion: 'reduce' });
         const errors = [];
         const filters = async () => { if (!(await page.locator('#board-options').isVisible())) await page.locator('.board-filter-trigger').click(); };
         const lists = async () => { await page.getByRole('link', { name: 'Telefonia ao vivo', exact: true }).click(); await page.locator('.live-tabs').waitFor(); };
         const board = async () => { await page.getByRole('link', { name: 'Mesa de operação', exact: true }).click(); await page.locator('.board-grid').waitFor(); };
         page.on('pageerror', e => errors.push(e.message));
-        await page.addInitScript(() => localStorage.setItem("telephony-panel-language-v2", "pt-BR"));
+        await page.addInitScript(() => {
+            localStorage.setItem('telephony-panel-language-v2', 'pt-BR');
+            localStorage.setItem('telephony-panel-theme', 'light');
+        });
         await page.goto('http://127.0.0.1:5169/?preview=true');
         await page.locator('.board-grid .board-tile').first().waitFor();
         assert.equal(await page.locator('.board-grid .board-tile').count(), 75);
@@ -47,6 +76,7 @@ const fs = require('node:fs');
         await board();
         fs.mkdirSync('.impeccable/review', { recursive: true });
         await page.screenshot({ path: '.impeccable/review/board-user-1977.png', fullPage: true });
+        await assertExtensionColors(page, 'light');
         await page.setViewportSize({ width: 1440, height: 1100 });
         await page.screenshot({ path: '.impeccable/review/board-desktop.png', fullPage: true });
         const first = page.locator('.board-grid .board-tile').first();
@@ -66,6 +96,7 @@ const fs = require('node:fs');
         await page.waitForFunction(() => document.querySelectorAll('.board-grid .board-tile').length === 75);
         await page.getByRole('button', { name: 'Tema escuro', exact: true }).click();
         await page.getByRole('button', { name: 'Tema claro', exact: true }).waitFor();
+        await assertExtensionColors(page, 'dark');
         await page.screenshot({ path: '.impeccable/review/board-dark.png', fullPage: true });
         await page.setViewportSize({ width: 390, height: 844 });
         await page.screenshot({ path: '.impeccable/review/board-mobile.png', fullPage: true });

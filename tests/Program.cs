@@ -26,6 +26,8 @@ await MigrationChecks.Run(Check);
 await SessionStoreChecks.Run(Check);
 RegistrationChecks.Run(Check);
 EndpointRegistrationChecks.Run(Check);
+await ContextCardChecks.Run(Check);
+await EndpointContactChecks.Run(Check);
 QueueDiagnosticChecks.Run(Check);
 AnnouncementHistoryChecks.Run(Check);
 await AccountingChecks.Run(Check);

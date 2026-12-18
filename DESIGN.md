@@ -186,9 +186,11 @@ Nenhuma dessas cores é um segundo acento de marca.
 Na Mesa de operação, success indica registro ou alcance observado, nunca
 disponibilidade garantida; warning indica canais observados ou uso; info indica
 toque; error indica ausência de registro ou resposta; neutro indica informação
-ausente. A legenda explicita os cinco significados. Os fundos dos cartões misturam
-respectivamente 16%, 22%, 20% e 12% da cor semântica à superfície ativa; pontos
-e rótulos mantêm a evidência legível nos dois temas. As faixas de seção usam
+ausente. A legenda explicita os cinco significados. Nos ramais, o fundo verde-menta
+e o círculo vazado indicam registro observado. O verde mais intenso com uma marca
+de confirmação indica alcance verificado. Sem informação, o fundo permanece
+neutro. Os rótulos descrevem a evidência nos dois temas. Chamadas em andamento
+e toque têm prioridade sobre o verde. As faixas de seção usam
 grafite fixo com texto branco, sem disputar com o laranja de seleção.
 
 **The Evidence Rule.** Cor e movimento comunicam apenas estado observado; dados ausentes não equivalem a zero nem a sucesso.
@@ -360,8 +362,8 @@ em telephony-panel-language no localStorage. Rótulos, mensagens e estados usam
 traduções; nomes de clientes, recursos e identificadores permanecem como dados.
 O serviço de idioma é scoped por circuito, sem mudar cultura global do servidor.
 
-A paginação limita ramais a 120 por página; o trilho mostra até 40 troncos e
-40 filas, com avisos explícitos ao exceder. O botão SUI “Só com canais observados”
+Cada página exibe 120 ramais. A coluna lateral usa paginação SUI independente
+para troncos e filas, com 40 cartões por página. O botão SUI “Só com canais observados”
 substitui a seção lateral duplicada, com aria-pressed e variante preenchida quando
 ativo. Começa desligado e filtra somente a mesa, sem apagar recursos lembrados.
 Cabeçalhos apresentam
