@@ -87,14 +87,6 @@ A mesa renova o catálogo a cada minuto e mantém os filtros de exibição.
 Cada ramal sem observação aparece com estado desconhecido e permite abrir
 **Contatos PJSIP** conforme as permissões do operador.
 
-Quando o ramal atinge ou ultrapassa o limite de contatos PJSIP, o cartão mostra
-um selo âmbar com o ícone de dispositivos e a ocupação, por exemplo **5/5**.
-Telefone PJSIP e WebRTC compartilham o limite do ramal em todos os servidores.
-Com CGNAT ativo, o registro mais recente substitui o anterior. A mesa mantém
-o estado de conexão e os detalhes dos contatos, sem exibir o selo **1/1**.
-A cor de conexão permanece independente. A mesa oculta o selo quando a contagem
-perde a validade ou a API não informa a capacidade.
-
 A mesa combina os registros PJSIP e os eventos com o cadastro pelo GUID do ramal.
 O número curto identifica o ramal apenas dentro da empresa. Os canais numéricos
 legados de dez dígitos com prefixo `00` continuam vinculados ao mesmo ramal.
@@ -107,6 +99,30 @@ derivados de canais usam apenas identidades SIP/PJSIP/IAX2; o sufixo hexadecimal
 da instância do canal é removido, sem truncar sufixos não hexadecimais do endpoint.
 Isso não classifica automaticamente ramal versus tronco: as regras FOP continuam
 responsáveis por essa distinção. Não há limpeza do inventário na atualização.
+
+### Limite de contatos PJSIP
+
+O selo âmbar com o ícone de dispositivos mostra **contatos ativos/limite** quando
+o ramal atinge ou ultrapassa o limite e a substituição automática está desativada.
+Telefone PJSIP e WebRTC compartilham o limite em todos os servidores. Se o selo
+aparecer nos dois cartões, conte o ramal uma única vez.
+
+Com `remove_existing=yes`, o Asterisk pode substituir um contato ao receber um
+novo registro. A mesa mantém a cor de conexão e os detalhes dos contatos, mas
+omite o selo. Exclua esses ramais da contagem de ramais no limite. O perfil
+CGNAT ativa essa opção e define o limite em um contato. Para decidir se há
+alerta, consulte `capacity.replacesExisting` na API.
+
+| Ocupação | Substituição automática | Selo no cartão | Conta como ramal no limite? |
+| --- | --- | --- | --- |
+| 1/1 | Desativada | **1/1** | Sim |
+| 1/1 | Ativada | Sem selo | Não |
+| 4/5 | Desativada | Sem selo | Não |
+| 5/5 | Desativada | **5/5** | Sim |
+| 5/5 | Ativada | Sem selo | Não |
+
+Os exemplos pressupõem dados válidos. Se a API omitir a capacidade ou a
+contagem vencer, a mesa oculta o selo até receber dados atualizados.
 
 ### Presença nas carteiras
 
