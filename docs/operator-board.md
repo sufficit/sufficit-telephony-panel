@@ -470,7 +470,7 @@ O aparelho declara seu próprio nome e um registro vigente não garante que ele 
 
 O painel verifica o acesso à empresa. A API do ramal exige `telephonyclient` ou
 permissão de gestão dos ramais para consultar os contatos. O campo `canDiscard`
-habilita **Descartar** e **Descartar todos** para quem tem `dialplanupdate` no
+habilita **Descartar** e **Descartar todos** para quem tem `telephony.dialplan.update` no
 cliente e para gerentes internos. A ação envia as versões das linhas selecionadas
 para `POST /Telephony/EndPoint/Contact/Discard`. A API verifica a permissão novamente,
 valida o vínculo entre empresa e ramal e registra o operador e o total descartado.
