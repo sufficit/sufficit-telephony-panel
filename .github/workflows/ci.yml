@@ -1,0 +1,139 @@
+name: Build and tests
+
+# Push and manual runs only. This repository is public and the job runs on a self-hosted runner with access to
+# private sibling repositories, so pull requests from forks must never start it.
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-telephony-panel-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and tests
+    runs-on: linux-general
+    timeout-minutes: 30
+
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: true
+
+    steps:
+      # The projects reference their siblings by relative path, so everything is checked out side by side.
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          path: sufficit-telephony-panel
+
+      # siblings.lock.json is the single source of the commits this panel commit is built and tested with.
+      - name: Read pinned sibling commits
+        id: pins
+        working-directory: sufficit-telephony-panel
+        run: python3 tools/siblings.py list | while read -r name commit scope; do echo "${name}=${commit}" >> "$GITHUB_OUTPUT"; done
+
+      - name: Check out sufficit-blazor-ui
+        uses: actions/checkout@v5
+        with:
+          repository: sufficit/sufficit-blazor-ui
+          ref: ${{ steps.pins.outputs.sufficit-blazor-ui }}
+          path: sufficit-blazor-ui
+
+      - name: Check out sufficit-telephony-panel-core
+        uses: actions/checkout@v5
+        with:
+          repository: sufficit/sufficit-telephony-panel-core
+          ref: ${{ steps.pins.outputs.sufficit-telephony-panel-core }}
+          path: sufficit-telephony-panel-core
+
+      - name: Check out sufficit-base
+        uses: actions/checkout@v5
+        with:
+          repository: sufficit/sufficit-base
+          ref: ${{ steps.pins.outputs.sufficit-base }}
+          path: sufficit-base
+
+      # Private siblings: the same read-only organization key the other repositories use for sibling checkouts.
+      - name: Check out sufficit-ami-events
+        uses: actions/checkout@v5
+        with:
+          repository: sufficit/sufficit-ami-events
+          ref: ${{ steps.pins.outputs.sufficit-ami-events }}
+          token: ${{ secrets.STANDARDSYNCKEY }}
+          path: sufficit-ami-events
+
+      - name: Check out sufficit-identity-client
+        uses: actions/checkout@v5
+        with:
+          repository: sufficit/sufficit-identity-client
+          ref: ${{ steps.pins.outputs.sufficit-identity-client }}
+          token: ${{ secrets.STANDARDSYNCKEY }}
+          path: sufficit-identity-client
+
+      # Only the test project compiles files from these two.
+      - name: Check out sufficit-endpoints
+        uses: actions/checkout@v5
+        with:
+          repository: sufficit/sufficit-endpoints
+          ref: ${{ steps.pins.outputs.sufficit-endpoints }}
+          token: ${{ secrets.STANDARDSYNCKEY }}
+          path: sufficit-endpoints
+
+      - name: Check out sufficit-standard
+        uses: actions/checkout@v5
+        with:
+          repository: sufficit/sufficit-standard
+          ref: ${{ steps.pins.outputs.sufficit-standard }}
+          token: ${{ secrets.STANDARDSYNCKEY }}
+          path: sufficit-standard
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Verify siblings match the lock
+        working-directory: sufficit-telephony-panel
+        run: python3 tools/siblings.py check
+
+      # Directory.Build.props turns a known vulnerable package (NU1901-NU1904) into a build error.
+      - name: Build
+        working-directory: sufficit-telephony-panel
+        run: dotnet build Sufficit.Telephony.Panel.slnx --configuration Release -m:1
+
+      - name: Unit checks
+        working-directory: sufficit-telephony-panel
+        run: dotnet test tests/Panel.Tests.csproj --configuration Release --no-build --logger "trx;LogFileName=panel.trx"
+
+      - name: Deployment script checks
+        working-directory: sufficit-telephony-panel
+        run: python3 -m unittest tests/test_identity_token_format.py
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install the pinned browser
+        working-directory: sufficit-telephony-panel/tests
+        run: |
+          npm ci
+          npx playwright install chromium
+
+      # Starts the panel in Development with the synthetic preview fixture; no upstream service is contacted.
+      - name: Browser and HTTP checks
+        working-directory: sufficit-telephony-panel
+        run: bash tests/run-browser.sh
+
+      - name: Keep test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: sufficit-telephony-panel/tests/TestResults/
+          if-no-files-found: ignore

@@ -1,0 +1,40 @@
+{
+  "comment": "Commits of the sibling repositories this panel commit was built and tested with. Maintained by tools/siblings.py; scope 'build' is compiled into the release, 'test' only into the test project.",
+  "siblings": {
+    "sufficit-blazor-ui": {
+      "commit": "aebc92c1613f2bf0221f411c1fac552b089fc72a",
+      "scope": "build",
+      "visibility": "public"
+    },
+    "sufficit-telephony-panel-core": {
+      "commit": "e091bb239dd8265ee40033570e31b498ac9ed697",
+      "scope": "build",
+      "visibility": "public"
+    },
+    "sufficit-base": {
+      "commit": "c2f59b8c39e7db75176b58b394520d55805725b8",
+      "scope": "build",
+      "visibility": "public"
+    },
+    "sufficit-ami-events": {
+      "commit": "ea238b977af128a96e2630da33d36ead4c1710fb",
+      "scope": "build",
+      "visibility": "private"
+    },
+    "sufficit-identity-client": {
+      "commit": "ca2d8a860875fc0ca3d77266d679a13b74f99859",
+      "scope": "build",
+      "visibility": "private"
+    },
+    "sufficit-endpoints": {
+      "commit": "15f852419171a0131aed547a614c80b9351857df",
+      "scope": "test",
+      "visibility": "private"
+    },
+    "sufficit-standard": {
+      "commit": "a86b6f712adc69cb5b85564cba14413d3a6e60fa",
+      "scope": "test",
+      "visibility": "private"
+    }
+  }
+}
