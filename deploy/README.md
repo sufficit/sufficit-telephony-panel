@@ -59,7 +59,7 @@ confirmation are still required. The URL itself is not a credential.
 A token cannot
 grant more access than the issuing operator already has. Save it outside Git with
 mode 0600 and pass only the path to the helper. Role `manager` for viewing the panel
-does not itself authorize Identity administration. See PLAN-telephony-panel.md for
+does not itself authorize Identity administration. See docs/activities/PLAN-telephony-panel.md for
 remaining authenticated validation and the narrowly scoped DCR cleanup.
 
 ## Packaging and service
@@ -150,6 +150,8 @@ Existing path-scoped sessions may need login again after migration.
 Run nginx -t before graceful reload; restart only the panel. Keep private host
 configuration and external board state. Never overwrite a running release.
 
+`python3 tools/siblings.py check` (the release must be built from the sibling commits in
+`siblings.lock.json`), then
 `dotnet publish src/Sufficit.Telephony.Panel.csproj -c Release -o artifacts/release -m:1`
 excludes workstation appsettings variants. Transfer the resulting directory into
 a new `/opt/sufficit-telephony-panel/releases/<release-id>`; never replace DLLs in
@@ -203,7 +205,7 @@ of an authorization request does not prove this particular user's phone claims.
 The link grants no permission by itself. Request only the private file path from
 the operator, never a pasted secret. Do not reuse the previous one-time token.
 
-`dotnet run --project tests/Panel.Tests.csproj`
+`dotnet test tests/Panel.Tests.csproj`
 `GET /health` reports process availability, NOT upstream health (old path redirects).
 Anonymous requests to `/api/pbx-nodes` must return 401. Reading PBX node metrics
 requires manager access. Real manager login must be checked after Identity provisioning.

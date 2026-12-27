@@ -105,6 +105,10 @@ flowchart LR
 - Upstream keys live in protected server files and never in Git, browser responses,
   URLs or logs. Sign-in outcomes are logged by Identity subject only.
 - Permission problems open the Hermes web chat with `panel.*` context ([support chat](support-chat.md)).
+- Every response carries one Content-Security-Policy: scripts only from the panel and, when
+  configured, the support chat origin; framing only for the Hermes embed of one customer's
+  board. The anonymous display pairing endpoints are limited to 30 requests per minute per
+  address (2026-12-27, see the [engineering review](engineering-review.md)).
 
 Authenticated manager use, real Listen audio, non-manager denial (2026-10-21, `teste@`) and
 customer sign-in in a single context have been exercised. Live revocation, cross-context URL

@@ -28,7 +28,7 @@ chamadas ativas coletada diretamente de cada PBX na tela Infraestrutura.
 
 ## Validação
 
-`dotnet run --project tests/Panel.Tests.csproj`: inclui correlação das pernas Local,
+`dotnet test tests/Panel.Tests.csproj`: inclui correlação das pernas Local,
 isolamento por nó, ausência de correlação, filtros, autorização e Hangup parcial.
 
 `tests/call-grouping.browser.cjs` usa somente a fixture Development em

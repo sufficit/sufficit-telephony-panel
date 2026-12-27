@@ -7,6 +7,8 @@ When a dated activity report conflicts with it, the system overview wins.
 ## Current contracts
 
 - [Plano de validação do painel do operador](PLAN-VALIDACAO-PAINEL-OPERADOR.md)
+- [Engineering review](engineering-review.md): architecture, code organization,
+  what was implemented and what is still open (2026-12-27)
 
 | Subject | Document |
 | --- | --- |
@@ -40,5 +42,6 @@ deployment evidence. They explain what was known at that checkpoint and preserve
 rollback information. They are not a current backlog and may mention versions,
 routes or limitations that were superseded later.
 
-The root `PLAN-telephony-*.md` files are also historical execution plans. Remaining
-work is maintained in the canonical overview instead of extending those plans.
+The `PLAN-*.md` files under `activities/` are the original execution plans, moved
+out of the repository root on 2026-12-27. Remaining work is maintained in the
+canonical overview instead of extending those plans.

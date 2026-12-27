@@ -74,7 +74,7 @@ never from the manager's central inventory. Events without verifiable ownership 
 their absence is not proof of offline state. The existing 16 active monitoring
 session limit remains and requires capacity review before a wider rollout.
 
-Tests: `dotnet run --project tests/Panel.Tests.csproj`; the browser suite
+Tests: `dotnet test tests/Panel.Tests.csproj`; the browser suite
 `tests/customer-access.browser.cjs` uses Development-only synthetic previews on
 localhost, not production credentials or real telephone actions. Generic claim
 delivery and inherited-grant revocation are integration-tested in Identity.

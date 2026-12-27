@@ -35,10 +35,24 @@ Requires .NET 10 and the sibling `sufficit-blazor-ui` and `sufficit-ami-events`
 checkouts (shared telemetry contract and projection in `streaming/`).
 
 ```sh
-dotnet build src/Sufficit.Telephony.Panel.csproj -m:1
-dotnet run --project tests/Panel.Tests.csproj
+python3 tools/siblings.py check                 # siblings at the commits in siblings.lock.json
+dotnet build Sufficit.Telephony.Panel.slnx -m:1
+dotnet test tests/Panel.Tests.csproj            # --filter DisplayName~Supervision for a subset
+bash tests/run-browser.sh                       # browser and HTTP checks against the preview fixture
 ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/Sufficit.Telephony.Panel.csproj --no-launch-profile --urls http://127.0.0.1:5168
 ```
+
+The projects compile sibling checkouts by relative path. `siblings.lock.json` records
+the commit of each one; after testing against newer siblings, run
+`python3 tools/siblings.py update` and commit the lock with the change. The browser
+checks need the pinned Playwright once: `cd tests && npm ci && npx playwright install chromium`.
+`.github/workflows/ci.yml` runs all of the above on every push to `main`.
+
+Service addresses (Identity, Endpoints, metrics, Blazor, allowed frame origins) are
+bound from the `Panel` configuration section by `src/PanelOptions.cs`; the defaults
+are the production values and an invalid address stops the start. The
+[engineering review](docs/engineering-review.md) explains the structure of `src/Hosting`
+and what is still open.
 
 Local UI fixture: `http://127.0.0.1:5168/?preview=true`. It is visibly synthetic and
 cannot bypass authentication in Production. Never configure real upstream secrets
