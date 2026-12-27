@@ -96,8 +96,9 @@ Development fixture has no chat credentials. See [What needs a decision or a che
 `package.json`, no pinned Playwright and no command to run them all.
 
 **Now.**
-- `.github/workflows/ci.yml` follows the organization pattern (`linux-general`
-  runner, siblings checked out side by side). It verifies the sibling lock, builds
+- `.github/workflows/ci.yml` runs on a GitHub-hosted runner, like the other public
+  repositories (the self-hosted `linux-general` runners are not offered to public
+  repositories), with the siblings checked out side by side. It verifies the sibling lock, builds
   the solution in Release, runs the unit checks, the deployment script checks and the
   browser checks.
 - `tests/run-browser.sh` builds the panel, starts it in Development on port 5169 with

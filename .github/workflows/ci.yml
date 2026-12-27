@@ -1,7 +1,7 @@
 name: Build and tests
 
-# Push and manual runs only. This repository is public and the job runs on a self-hosted runner with access to
-# private sibling repositories, so pull requests from forks must never start it.
+# Push and manual runs only. This repository is public and the job reads private sibling repositories with an
+# organization key, so pull requests from forks must never start it.
 on:
   push:
     branches: [ main ]
@@ -17,7 +17,9 @@ concurrency:
 jobs:
   build:
     name: Build and tests
-    runs-on: linux-general
+    # GitHub-hosted, like the other public repositories of the organization: the self-hosted linux-general
+    # runners are not offered to public repositories, so a job asking for them stays queued forever.
+    runs-on: ubuntu-latest
     timeout-minutes: 30
 
     env:
@@ -123,7 +125,7 @@ jobs:
         working-directory: sufficit-telephony-panel/tests
         run: |
           npm ci
-          npx playwright install chromium
+          npx playwright install --with-deps chromium
 
       # Starts the panel in Development with the synthetic preview fixture; no upstream service is contacted.
       - name: Browser and HTTP checks
