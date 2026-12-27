@@ -22,3 +22,7 @@ published/
 # Python bytecode cache
 **/__pycache__/
 tests/.impeccable/
+
+# Browser check dependencies (tests/package.json)
+tests/node_modules/
+tests/TestResults/

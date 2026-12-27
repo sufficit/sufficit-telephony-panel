@@ -33,10 +33,17 @@ embedded = f'/board?embed=hermes&contextid={context}'
 status, headers, _ = request(embedded, **{'Sec-Fetch-Dest': 'iframe'})
 assert status == 200 and 'Location' not in headers
 assert 'X-Frame-Options' not in headers
-assert set(headers['Content-Security-Policy'].split()) == {
-    'frame-ancestors', 'https://chatwoot.sufficit.com.br', 'https://chat.sufficit.com.br',
+def directives(headers):
+    parts = [d.split() for d in headers.get('Content-Security-Policy', '').split(';') if d.strip()]
+    return {d[0]: set(d[1:]) for d in parts}
+
+policy = directives(headers)
+assert policy['frame-ancestors'] == {
+    'https://chatwoot.sufficit.com.br', 'https://chat.sufficit.com.br',
     'https://hermes.sufficit.com.br', 'https://eveo-chatwoot.sufficit.com.br',
 }
+# The embed relaxes framing only; scripts stay restricted to the panel itself.
+assert policy['script-src'] == {"'self'"} and policy['object-src'] == {"'none'"}, policy
 for path in (
     f'/board?contextid={context}', '/board?embed=hermes',
     '/board?embed=hermes&contextid=invalid', f'{embedded}&contextid={context}',
@@ -45,7 +52,15 @@ for path in (
 ):
     status, headers, _ = request(path, **{'Sec-Fetch-Dest': 'iframe'})
     assert headers.get('X-Frame-Options') == 'DENY', path
-    assert 'sufficit.com.br' not in headers.get('Content-Security-Policy', ''), path
+    assert directives(headers)['frame-ancestors'] == {"'none'"}, path
+
+# Every page carries a policy: no inline or third-party script, no framing.
+status, headers, _ = request('/?signedout=1')
+policy = directives(headers)
+assert policy['script-src'] == {"'self'"} and policy['frame-ancestors'] == {"'none'"}, policy
+assert policy['default-src'] == {"'self'"} and policy['base-uri'] == {"'self'"}, policy
+status, headers, _ = request('/display')
+assert status == 200 and directives(headers)['script-src'] == {"'self'", "'unsafe-inline'"}, 'Pairing screen keeps its inline poll'
 
 # Anonymous API requests must work offline, without starting an OIDC challenge.
 for endpoint in ('/api/pbx-nodes', '/api/fleet'):
@@ -58,6 +73,6 @@ for endpoint in ('/api/pbx-nodes', '/api/fleet'):
         assert status == 401, (path, status)
         assert 'Location' not in headers and 'Set-Cookie' not in headers, path
         assert headers.get('X-Frame-Options') == 'DENY', path
-        assert 'sufficit.com.br' not in headers.get('Content-Security-Policy', ''), path
+        assert directives(headers)['frame-ancestors'] == {"'none'"}, path
 
 print('PASS: sign-in navigation, scoped Hermes iframe headers and anonymous API denial')

@@ -1,0 +1,11 @@
+{
+  "name": "sufficit-telephony-panel-browser-checks",
+  "private": true,
+  "description": "Browser and HTTP checks against the Development preview fixture. See run-browser.sh.",
+  "scripts": {
+    "test": "bash run-browser.sh"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1"
+  }
+}
