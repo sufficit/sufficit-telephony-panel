@@ -28,7 +28,7 @@ public sealed partial class OperationsAccess(AuthenticationStateProvider authent
     {
         var principal = (await authentication.GetAuthenticationStateAsync()).User;
         var token = await sessions.GetAccessTokenAsync(principal, ct)
-            ?? throw new UnauthorizedAccessException("Sessão inválida. Entre novamente na Sufficit Identity.");
+            ?? throw new UnauthorizedAccessException("Invalid session. Sign in to Sufficit Identity again.");
         return token;
     }
     public async Task<QueueResourceIdentity?> QueueIdentity(string extension, Guid? context, CancellationToken ct)
@@ -99,7 +99,7 @@ public sealed partial class OperationsAccess(AuthenticationStateProvider authent
             foreach (var (id, cards) in replies)
             {
                 total += cards.Length;
-                if (total > 10000) throw new InvalidOperationException("Há mais de 10.000 recursos. Selecione uma empresa.");
+                if (total > 10000) throw new InvalidOperationException("More than 10,000 resources. Select a company.");
                 scoped[id] = cards;
             }
         }
@@ -221,97 +221,63 @@ public sealed partial class OperationsAccess(AuthenticationStateProvider authent
     {
         var permissions = await Permissions(ct);
         if (!permissions.CanRead(rule.ContextId) || !permissions.CanMonitor(rule.ContextId)) throw new UnauthorizedAccessException();
-        if (mode is not (TelephonyMonitorActionMode.Listen or TelephonyMonitorActionMode.Whisper))
-            throw new InvalidOperationException("Invalid supervision mode.");
-        var connection = await Connection(ct);
-        if (!await connection.ActionGate.WaitAsync(0, ct)) throw new InvalidOperationException("A request is already in progress.");
-        try
+        RequireSupervisionMode(mode, "Invalid supervision mode.");
+        await Supervise(SupervisionText, mode, ct, async (connection, token, now) =>
         {
-            var now = DateTimeOffset.UtcNow;
-            if (now - connection.LastAction < TimeSpan.FromSeconds(15)) throw new InvalidOperationException("Wait 15 seconds before starting another supervision request.");
-            var token = await Token(ct);
             var cards = await api.Cards(token, rule.ContextId, ct);
-            var supervisor = await api.Supervisor(token, ct) ?? throw new InvalidOperationException("Set your preferred extension in the portal to enable supervision.");
             var rows = connection.Projection.Snapshot(DateTimeOffset.UtcNow);
             if (!(endpoint is null ? SupervisionPrefixPolicy.Authorized(rule, cards) : endpoint.Authorized(cards))
                 || !(endpoint is null ? SupervisionPrefixPolicy.Observed(rule, rows, connection.Connected, DateTimeOffset.UtcNow)
                     : endpoint.Observed(rows, connection.Connected, DateTimeOffset.UtcNow)))
                 throw new InvalidOperationException("The prefix has no fresh authorized observation or spans conflicting contexts.");
-            connection.LastAction = now;
-            await api.Action(token, new TelephonyMonitorActionRequest
-            {
-                ContextId = rule.ContextId, Mode = mode, SupervisorExtension = "wss-" + supervisor.Id.ToString("N"),
-                SupervisorProtocol = "PJSIP", SupervisorChannel = SupervisorChannel(supervisor.Id),
-                TargetPeerKey = rule.Prefix, TargetChannelKey = null, Node = rule.Node, Timeout = 30000,
-                CallerId = "Sufficit Monitor"
-            }, ct);
-        }
-        finally { connection.ActionGate.Release(); }
+            return new(rule.ContextId, rule.Node, rule.Prefix, null);
+        });
     }
     /// <summary>Managers: continuous supervision of a shared trunk prefix (see <see cref="SharedSupervisionPrefix"/>).</summary>
     public async Task MonitorSharedPrefix(string node, string prefix, TelephonyMonitorActionMode mode, CancellationToken ct)
     {
         var permissions = await Permissions(ct);
         if (!permissions.Manager) throw new UnauthorizedAccessException();
-        if (mode is not (TelephonyMonitorActionMode.Listen or TelephonyMonitorActionMode.Whisper)) throw new InvalidOperationException("Invalid supervision mode.");
+        RequireSupervisionMode(mode, "Invalid supervision mode.");
         if (string.IsNullOrWhiteSpace(node) || !SupervisionPrefixPolicy.SafePrefix(prefix) || prefix.StartsWith("Local/", StringComparison.Ordinal))
             throw new InvalidOperationException("Invalid supervision prefix.");
-        var connection = await Connection(ct);
-        if (!await connection.ActionGate.WaitAsync(0, ct)) throw new InvalidOperationException("A request is already in progress.");
-        try
+        await Supervise(SupervisionText, mode, ct, async (connection, token, now) =>
         {
-            var now = DateTimeOffset.UtcNow;
-            if (now - connection.LastAction < TimeSpan.FromSeconds(15)) throw new InvalidOperationException("Wait 15 seconds before starting another supervision request.");
-            var token = await Token(ct);
-            var supervisor = await api.Supervisor(token, ct) ?? throw new InvalidOperationException("Set your preferred extension in the portal to enable supervision.");
             var supervisorContext = await api.SupervisorContext(token, ct) ?? throw new InvalidOperationException("Your preferred supervision extension has no company.");
             var rows = connection.Connected ? connection.Projection.Snapshot(now) : [];
             var companies = SharedSupervisionPrefix.Companies(rows, node, prefix);
             if (companies.Length == 0) throw new InvalidOperationException("The prefix has no current observed call on this server.");
-            connection.LastAction = now;
             logger.LogWarning("Shared-prefix supervision by manager {Subject}: mode={Mode} node={Node} prefix={Prefix} companies={Companies}",
                 (await authentication.GetAuthenticationStateAsync()).User.FindFirst("sub")?.Value ?? "unknown", mode, node, prefix, string.Join(",", companies));
-            await api.Action(token, new TelephonyMonitorActionRequest
-            {
-                ContextId = supervisorContext, Mode = mode, SupervisorExtension = "wss-" + supervisor.Id.ToString("N"),
-                SupervisorProtocol = "PJSIP", SupervisorChannel = SupervisorChannel(supervisor.Id),
-                TargetPeerKey = prefix, TargetChannelKey = null, Node = node, Timeout = 30000,
-                CallerId = "Sufficit Monitor"
-            }, ct);
-        }
-        finally { connection.ActionGate.Release(); }
+            return new(supervisorContext, node, prefix, null);
+        });
     }
     public async Task Hangup(ObservedResource expected, CancellationToken ct)
     {
-        var permissions=await Permissions(ct);
-        if(!permissions.Manager) throw new UnauthorizedAccessException();
-        var connection=await Connection(ct);
-        if(!await connection.ActionGate.WaitAsync(0,ct)) throw new InvalidOperationException("A request is already in progress.");
-        try {
-            var row=connection.Projection.Snapshot(DateTimeOffset.UtcNow).FirstOrDefault(r=>r.Id==expected.Id && r.Node==expected.Node && r.Key==expected.Key);
-            if(row is null || row.Node!=expected.Node || row.Key!=expected.Key
-                || row.Details.GetValueOrDefault("uniqueid")!=expected.Details.GetValueOrDefault("uniqueid")
-                || ChannelHangupGuard.BlockReason(row,permissions.Manager,connection.Connected) is not null)
+        var permissions = await Permissions(ct);
+        if (!permissions.Manager) throw new UnauthorizedAccessException();
+        var connection = await Connection(ct);
+        if (!await connection.ActionGate.WaitAsync(0, ct)) throw new InvalidOperationException(SupervisionText.Busy);
+        try
+        {
+            var row = connection.Projection.Snapshot(DateTimeOffset.UtcNow).FirstOrDefault(r => r.Id == expected.Id && r.Node == expected.Node && r.Key == expected.Key);
+            if (row is null || row.Node != expected.Node || row.Key != expected.Key
+                || row.Details.GetValueOrDefault("uniqueid") != expected.Details.GetValueOrDefault("uniqueid")
+                || ChannelHangupGuard.BlockReason(row, permissions.Manager, connection.Connected) is not null)
                 throw new InvalidOperationException("The selected channel ended or changed. Refresh before trying again.");
-            await api.Hangup(await Token(ct),row,ct);
+            await api.Hangup(await Token(ct), row, ct);
         }
-        finally {connection.ActionGate.Release();}
+        finally { connection.ActionGate.Release(); }
     }
     public async Task Monitor(Guid context, string targetId, TelephonyMonitorActionMode mode, CancellationToken ct)
     {
         var permissions = await Permissions(ct);
         if (!permissions.CanRead(context) || !permissions.CanMonitor(context)) throw new UnauthorizedAccessException();
-        if (mode is not (TelephonyMonitorActionMode.Listen or TelephonyMonitorActionMode.Whisper)) throw new InvalidOperationException("Modo de monitoramento inválido.");
-        var connection = await Connection(ct);
-        if (!await connection.ActionGate.WaitAsync(0, ct)) throw new InvalidOperationException("Uma solicitação já está em andamento.");
-        try
+        RequireSupervisionMode(mode, "Invalid monitoring mode.");
+        await Supervise(MonitoringText, mode, ct, async (connection, token, now) =>
         {
-            var now = DateTimeOffset.UtcNow;
-            if (now - connection.LastAction < TimeSpan.FromSeconds(15)) throw new InvalidOperationException("Aguarde 15 segundos antes de iniciar outro monitoramento.");
-            var token = await Token(ct);
             // Re-query tenant authorization before every mutation; UI selection is not authority.
             var cards = await api.Cards(token, context, ct);
-            var supervisor = await api.Supervisor(token, ct) ?? throw new InvalidOperationException("Configure seu ramal preferido no portal antes de monitorar.");
             // Same rows the board displayed: DID inbound sources and, for managers, inherited call accounts.
             var rows = connection.Connected ? connection.Projection.Snapshot(DateTimeOffset.UtcNow) : [];
             InboundCallSource[] sources;
@@ -324,16 +290,51 @@ public sealed partial class OperationsAccess(AuthenticationStateProvider authent
             if (blocked is not null)
             {
                 logger.LogWarning("Channel supervision rejected: reason={Reason} manager={Manager}", blocked, permissions.Manager);
-                throw new InvalidOperationException("A chamada não tem confirmação recente, não pertence a este cliente ou já terminou. Aguarde um novo evento.");
+                throw new InvalidOperationException("The call lacks recent confirmation, does not belong to this customer or has ended. Wait for a new event.");
             }
             var row = rows.First(x => x.Id == targetId);
-            var channel = SupervisorChannel(supervisor.Id);
+            return new(context, row.Node, row.Key[..row.Key.LastIndexOf('-')], row.Key);
+        });
+    }
+
+    /// <summary>Refusal texts of one supervision entry point; the wording differs between the board and the channel list.</summary>
+    private sealed record SupervisionWording(string Busy, string Cooldown, string NoExtension);
+    private static readonly SupervisionWording SupervisionText = new("A request is already in progress.",
+        "Wait 15 seconds before starting another supervision request.", "Set your preferred extension in the portal to enable supervision.");
+    private static readonly SupervisionWording MonitoringText = new("A request is already in progress.",
+        "Wait 15 seconds before starting another monitoring session.", "Set your preferred extension in the portal before monitoring.");
+
+    /// <summary>What to supervise, already re-authorized against the current catalogue and observations.</summary>
+    private sealed record SupervisionTarget(Guid ContextId, string Node, string PeerKey, string? ChannelKey);
+
+    private static void RequireSupervisionMode(TelephonyMonitorActionMode mode, string message)
+    {
+        if (mode is not (TelephonyMonitorActionMode.Listen or TelephonyMonitorActionMode.Whisper)) throw new InvalidOperationException(message);
+    }
+
+    /// <summary>
+    /// The single place that originates supervision: one request at a time per session, 15 seconds between requests,
+    /// the supervisor's own preferred extension, and the cooldown only starts once <paramref name="resolve"/>
+    /// confirmed the target. A refused request never consumes the cooldown.
+    /// </summary>
+    private async Task Supervise(SupervisionWording text, TelephonyMonitorActionMode mode, CancellationToken ct,
+        Func<OperationsConnection, string, DateTimeOffset, Task<SupervisionTarget>> resolve)
+    {
+        var connection = await Connection(ct);
+        if (!await connection.ActionGate.WaitAsync(0, ct)) throw new InvalidOperationException(text.Busy);
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            if (now - connection.LastAction < TimeSpan.FromSeconds(15)) throw new InvalidOperationException(text.Cooldown);
+            var token = await Token(ct);
+            var supervisor = await api.Supervisor(token, ct) ?? throw new InvalidOperationException(text.NoExtension);
+            var target = await resolve(connection, token, now);
             connection.LastAction = now;
             await api.Action(token, new TelephonyMonitorActionRequest
             {
-                ContextId = context, Mode = mode, SupervisorExtension = "wss-" + supervisor.Id.ToString("N"),
-                SupervisorProtocol = "PJSIP", SupervisorChannel = channel, TargetChannelKey = row.Key,
-                TargetPeerKey = row.Key[..row.Key.LastIndexOf('-')], Node = row.Node, Timeout = 30000,
+                ContextId = target.ContextId, Mode = mode, SupervisorExtension = "wss-" + supervisor.Id.ToString("N"),
+                SupervisorProtocol = "PJSIP", SupervisorChannel = SupervisorChannel(supervisor.Id),
+                TargetPeerKey = target.PeerKey, TargetChannelKey = target.ChannelKey, Node = target.Node, Timeout = 30000,
                 CallerId = "Sufficit Monitor"
             }, ct);
         }

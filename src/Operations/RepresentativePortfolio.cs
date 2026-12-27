@@ -12,7 +12,7 @@ public sealed record RepresentativePortfolio(Guid Id, Dictionary<Guid, string> C
         if (Id == Guid.Empty || !Companies.ContainsKey(Id) || Companies.Count > 1000 || Companies.ContainsKey(Guid.Empty)
             || Manager != access.Manager || !Companies.Keys.All(access.CanRead)
             || !Manager && (access.GlobalPanel || !access.PanelContexts.SetEquals(Companies.Keys)))
-            throw new UnauthorizedAccessException("A carteira mudou ou não está disponível para esta conta.");
+            throw new UnauthorizedAccessException("The portfolio changed or is not available to this account.");
     }
 }
 
@@ -41,7 +41,7 @@ public sealed partial class OperationsApi
         if (rows.Length is 0 or > 1000 || rows[0].Id != id || !rows[0].IsRepresentative
             || rows.Skip(1).Any(r => r.IsRepresentative || r.Id == Guid.Empty || r.ActiveServices <= 0)
             || rows.Select(r => r.Id).Distinct().Count() != rows.Length)
-            throw new InvalidDataException("Carteira inválida ou com mais de 1.000 empresas.");
+            throw new InvalidDataException("Invalid portfolio or more than 1,000 companies.");
         return rows.ToDictionary(r => r.Id, r => r.Name);
     }
 
@@ -82,7 +82,7 @@ public sealed partial class OperationsAccess
     {
         var access = await Permissions(ct);
         if (id == Guid.Empty || !access.Manager && id != await OwnRepresentative(access, ct))
-            throw new UnauthorizedAccessException("Esta carteira não está disponível para sua conta.");
+            throw new UnauthorizedAccessException("This portfolio is not available to your account.");
         if (previous?.Id == id && previous.Manager == access.Manager && previous.Expires > DateTimeOffset.UtcNow
             && (access.Manager || access.PanelContexts.SetEquals(previous.Companies.Keys))) return previous;
 

@@ -34,6 +34,27 @@ public sealed class SupportChat
         protector = protection.CreateProtector(Purpose);
     }
 
+    /// <summary>
+    /// What support needs to unblock an operator: who asked, for which customer, what the account holds today and
+    /// exactly which grant is missing. <paramref name="permissions"/> are the grants to describe; for a foreign
+    /// customer pass the grants read before the denial cleared them.
+    /// </summary>
+    public static SupportRequest Blocked(string reason, ClaimsPrincipal user, CurrentAuthorization permissions, Guid context,
+        string customerName, string path, string resource)
+    {
+        var contextId = context == Guid.Empty ? "unknown" : context.ToString("N");
+        var missing = new List<string>();
+        if (reason == "context-not-authorized") missing.Add("telephony.panel:" + contextId);
+        if (reason == "monitor-missing" && !permissions.CanRead(context)) missing.Add("telephony.panel:" + contextId);
+        if (reason == "monitor-missing" && !permissions.CanMonitor(context)) missing.Add("telephony.monitor:" + contextId);
+        return new SupportRequest(reason, user.FindFirst("sub")?.Value ?? "", DisplayName(user), user.FindFirst("email")?.Value ?? "",
+            // A customer name that is only its identifier adds nothing.
+            customerName.Length > 0 && !Guid.TryParse(customerName, out _) ? $"{contextId} ({customerName})" : contextId,
+            Describe(permissions),
+            reason is "monitor-missing" or "context-not-authorized" ? string.Join(", ", missing) : "Register the user's preferred supervision extension in the portal",
+            Reference(path) + " · " + resource);
+    }
+
     public string BaseUrl { get; }
     public string WebsiteToken { get; }
     /// <summary>Without the HMAC secret the contact could be impersonated, so the chat stays off.</summary>

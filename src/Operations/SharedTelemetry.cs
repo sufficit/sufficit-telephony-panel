@@ -37,7 +37,7 @@ public sealed class SharedTelemetry(IConfiguration configuration, ILogger<Shared
         limit.CancelAfter(TimeSpan.FromSeconds(10));
         try { while (!Connected) await Task.Delay(50, limit.Token); }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        { throw new InvalidOperationException("O fluxo interno de telefonia ainda está sincronizando. Tente reconectar em alguns segundos."); }
+        { throw new InvalidOperationException("The internal telephony stream is still synchronizing. Try reconnecting in a few seconds."); }
     }
     protected override async Task ExecuteAsync(CancellationToken stop)
     {

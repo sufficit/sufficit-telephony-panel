@@ -846,5 +846,15 @@
   "Do not disturb on": "Não perturbe ativo",
   "{0} · {1} · Do not disturb on in the PBX. Open details.": "{0} · {1} · Não perturbe ativo no PABX. Abrir detalhes.",
   "Extended away": "Ausência prolongada",
-  "Away": "Ausente"
+  "Away": "Ausente",
+  "The inventory exceeded 128 MB. Ask for a review; nothing was deleted.": "Inventário excedeu 128 MB. Solicite revisão; nada foi apagado.",
+  "Invalid inventory. Ask for a review; nothing was deleted.": "Inventário inválido. Solicite revisão; nada foi apagado.",
+  "The inventory reached 100,000 resources. Nothing was deleted; clear remembered resources or ask for a larger limit.": "Inventário atingiu 100.000 recursos. Nada foi apagado; limpe recursos lembrados ou solicite ampliação.",
+  "More than 10,000 resources. Select a company.": "Há mais de 10.000 recursos. Selecione uma empresa.",
+  "Your session expired or lost the manager permission. Sign in again.": "Sua sessão expirou ou perdeu a permissão manager. Entre novamente.",
+  "The limit of 16 monitoring sessions was reached. Close idle panels and try again in two minutes.": "O limite de 16 sessões de monitoramento foi atingido. Feche painéis inativos e tente novamente em dois minutos.",
+  "The portfolio changed or is not available to this account.": "A carteira mudou ou não está disponível para esta conta.",
+  "Invalid portfolio or more than 1,000 companies.": "Carteira inválida ou com mais de 1.000 empresas.",
+  "This portfolio is not available to your account.": "Esta carteira não está disponível para sua conta.",
+  "The internal telephony stream is still synchronizing. Try reconnecting in a few seconds.": "O fluxo interno de telefonia ainda está sincronizando. Tente reconectar em alguns segundos."
 }

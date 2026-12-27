@@ -14,11 +14,11 @@ public sealed class BoardInventoryStore(string path)
         if (state is not null) return state;
         if (!File.Exists(path)) return state = new();
         if (new FileInfo(path).Length > 128 * 1024 * 1024)
-            throw new InvalidOperationException("Inventário excedeu 128 MB. Solicite revisão; nada foi apagado.");
+            throw new InvalidOperationException("The inventory exceeded 128 MB. Ask for a review; nothing was deleted.");
         await using var file = File.OpenRead(path);
         var loaded = await JsonSerializer.DeserializeAsync<BoardInventoryState>(file, Json, ct);
         if (loaded is null || loaded.Schema != 1 || loaded.Resources is null || loaded.ClearedAt is null)
-            throw new InvalidOperationException("Inventário inválido. Solicite revisão; nada foi apagado.");
+            throw new InvalidOperationException("Invalid inventory. Ask for a review; nothing was deleted.");
         return state = loaded;
     }
     private async Task Save(BoardInventoryState next, CancellationToken ct)
@@ -67,7 +67,7 @@ public sealed class BoardInventoryStore(string path)
                 {
                     // Never evict silently: capacity errors preserve the entire previous inventory.
                     if (prior is null && known.Count >= 100_000)
-                        throw new InvalidOperationException("Inventário atingiu 100.000 recursos. Nada foi apagado; limpe recursos lembrados ou solicite ampliação.");
+                        throw new InvalidOperationException("The inventory reached 100,000 resources. Nothing was deleted; clear remembered resources or ask for a larger limit.");
                     known[key] = new(scope, tile.Id, tile.Title, tile.Node, tile.Kind, tile.Keys.ToArray(), seen);
                     changed = true;
                 }

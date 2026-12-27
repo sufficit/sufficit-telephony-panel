@@ -15,10 +15,10 @@ public sealed class BoardRuleStore(string path)
     {
         if (current is not null) return current;
         if (!File.Exists(path)) return current = new();
-        if (new FileInfo(path).Length > 1024 * 1024) throw new InvalidOperationException("O arquivo de regras excede o limite de 1 MB.");
+        if (new FileInfo(path).Length > 1024 * 1024) throw new InvalidOperationException("The rules file exceeds the 1 MB limit.");
         await using var stream = File.OpenRead(path);
         var value = await JsonSerializer.DeserializeAsync<BoardConfiguration>(stream, Json, ct)
-            ?? throw new InvalidOperationException("Arquivo de regras inválido. Solicite revisão à equipe técnica.");
+            ?? throw new InvalidOperationException("Invalid rules file. Ask the technical team to review it.");
         value.Validate();
         return current = value;
     }
@@ -37,7 +37,7 @@ public sealed class BoardRuleStore(string path)
         {
             var previous = await Load(ct);
             if (draft.Revision != previous.Revision)
-                throw new InvalidOperationException("Outro gerente alterou as regras. Recarregue a configuração antes de salvar novamente.");
+                throw new InvalidOperationException("Another manager changed the rules. Reload configuration before saving again.");
             var next = Copy(draft) with { Revision = Guid.CreateVersion7().ToString("N"), UpdatedAt = DateTimeOffset.UtcNow };
             var directory = Path.GetDirectoryName(path)!;
             Directory.CreateDirectory(directory);
