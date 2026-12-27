@@ -1,0 +1,12 @@
+<Project>
+  <!-- Shared by src, tests and tools. Sibling repositories are outside this directory and are not affected. -->
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <!-- A known vulnerable package, direct or transitive, stops the build instead of scrolling by as a warning. -->
+    <WarningsAsErrors>$(WarningsAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsAsErrors>
+  </PropertyGroup>
+</Project>
