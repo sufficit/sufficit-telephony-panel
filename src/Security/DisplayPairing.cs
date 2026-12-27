@@ -26,7 +26,7 @@ public sealed class DisplayPairing(IHttpClientFactory clients, PanelSessions ses
     private readonly ConcurrentDictionary<string, Pending> byId = new(StringComparer.Ordinal);
 
     public string ClientId => configuration["Panel:Display:ClientId"] is { Length: > 0 } id ? id : "sufficit-telephony-panel-display";
-    private string Authority => (configuration["Panel:Display:Authority"] is { Length: > 0 } a ? a : "https://identity.sufficit.com.br").TrimEnd('/');
+    private string Authority => (configuration["Panel:Display:Authority"] is { Length: > 0 } a ? a : PanelOptions.From(configuration).IdentityAuthority).TrimEnd('/');
 
     public sealed record Paired(string Subject, string Name, Guid Context, string AccessToken, string RefreshToken, DateTimeOffset ExpiresAt);
     private sealed class Pending(string id, string code, DateTimeOffset expires)
@@ -101,6 +101,28 @@ public sealed class DisplayPairing(IHttpClientFactory clients, PanelSessions ses
             clock.GetUtcNow().AddSeconds(tokens.Value.ExpiresIn));
         log.LogWarning("display paired: subject {Subject} context {Context}", subject, pending.Result.Context.ToString("N"));
         return PairResult.Paired;
+    }
+
+    /// <summary>Display identity: a subject and a kind, never a role. Access comes from its single panel grant.</summary>
+    public static System.Security.Claims.ClaimsIdentity Identity(Paired paired)
+    {
+        var identity = new System.Security.Claims.ClaimsIdentity("display", "name", "role");
+        identity.AddClaim(new("sub", paired.Subject));
+        identity.AddClaim(new("name", paired.Name));
+        identity.AddClaim(new("panel_kind", "display"));
+        return identity;
+    }
+
+    /// <summary>Long-lived session; the access token is renewed with the stored refresh token.</summary>
+    public static Microsoft.AspNetCore.Authentication.AuthenticationProperties Properties(Paired paired, DateTimeOffset now)
+    {
+        var properties = new Microsoft.AspNetCore.Authentication.AuthenticationProperties { IsPersistent = true, ExpiresUtc = now.Add(SessionLifetime) };
+        Microsoft.AspNetCore.Authentication.AuthenticationTokenExtensions.StoreTokens(properties, [
+            new() { Name = "access_token", Value = paired.AccessToken },
+            new() { Name = "refresh_token", Value = paired.RefreshToken },
+            new() { Name = "expires_at", Value = paired.ExpiresAt.ToString("o", System.Globalization.CultureInfo.InvariantCulture) },
+        ]);
+        return properties;
     }
 
     /// <summary>A display only views one customer: no manager role, no monitor grant, no all-contexts grant.</summary>

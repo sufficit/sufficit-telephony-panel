@@ -22,12 +22,12 @@ public sealed class OperationsConnection : IAsyncDisposable
     public SemaphoreSlim ActionGate { get; } = new(1, 1);
     public DateTimeOffset LastAction { get; set; }
 
-    public OperationsConnection(ClaimsPrincipal principal, PanelSessions sessions, SharedTelemetry? telemetry = null)
+    public OperationsConnection(ClaimsPrincipal principal, PanelSessions sessions, SharedTelemetry? telemetry = null, PanelOptions? options = null)
     {
         Principal = principal;
         shared = telemetry;
         if (shared is not null) return;
-        hub = new HubConnectionBuilder().WithUrl("https://eveo-apps.sufficit.com.br:26507/amihub", options =>
+        hub = new HubConnectionBuilder().WithUrl((options ?? new()).EventsHubUrl, options =>
         {
             options.AccessTokenProvider = () => sessions.GetAccessTokenAsync(Principal, CancellationToken.None);
             options.ApplicationMaxBufferSize = 128 * 1024;

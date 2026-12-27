@@ -9,12 +9,12 @@ using Sufficit.Identity.Authorization;
 namespace Sufficit.Telephony.Panel.Security;
 
 /// <summary>Bounded server-only ticket/token cache; browser cookies contain only a random handle.</summary>
-public sealed class PanelSessions(IHttpClientFactory clients, TimeProvider clock, SessionFileStore? files = null, ILogger<PanelSessions>? log = null) : ITicketStore, IDisposable
+public sealed class PanelSessions(IHttpClientFactory clients, TimeProvider clock, SessionFileStore? files = null, ILogger<PanelSessions>? log = null, PanelOptions? options = null) : ITicketStore, IDisposable
 {
     private readonly MemoryCache cache = new(new MemoryCacheOptions { SizeLimit = 200 });
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly CurrentAuthorizationClient authorization = new(clients, clock);
-    private readonly PanelPortfolioClient portfolio = new(clients, clock);
+    private readonly PanelPortfolioClient portfolio = new(clients, clock, options);
     public async Task<string> StoreAsync(AuthenticationTicket ticket)
     {
         var key = Guid.CreateVersion7().ToString("N");

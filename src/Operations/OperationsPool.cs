@@ -3,22 +3,22 @@ using Sufficit.Telephony.Panel.Security;
 
 namespace Sufficit.Telephony.Panel.Operations;
 
-public sealed class OperationsPool(PanelSessions sessions, SharedTelemetry telemetry) : BackgroundService
+public sealed class OperationsPool(PanelSessions sessions, SharedTelemetry telemetry, PanelOptions? options = null) : BackgroundService
 {
     private readonly Dictionary<string, OperationsConnection> connections = new();
     private readonly SemaphoreSlim gate = new(1, 1);
     public async Task<OperationsConnection> Get(ClaimsPrincipal principal, CancellationToken ct)
     {
         if (await sessions.GetAccessTokenAsync(principal, ct) is null)
-            throw new UnauthorizedAccessException("Sua sessão expirou ou perdeu a permissão manager. Entre novamente.");
+            throw new UnauthorizedAccessException("Your session expired or lost the manager permission. Sign in again.");
         var key = principal.FindFirstValue("panel_session")!;
         await gate.WaitAsync(ct);
         try
         {
             if (!connections.TryGetValue(key, out var connection))
             {
-                if (connections.Count >= 16) throw new InvalidOperationException("O limite de 16 sessões de monitoramento foi atingido. Feche painéis inativos e tente novamente em dois minutos.");
-                connection = new OperationsConnection(principal, sessions, telemetry.Enabled ? telemetry : null);
+                if (connections.Count >= 16) throw new InvalidOperationException("The limit of 16 monitoring sessions was reached. Close idle panels and try again in two minutes.");
+                connection = new OperationsConnection(principal, sessions, telemetry.Enabled ? telemetry : null, options);
                 connections.Add(key, connection);
             }
             connection.Touch();

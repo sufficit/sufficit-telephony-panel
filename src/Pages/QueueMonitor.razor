@@ -1,6 +1,7 @@
 @implements IAsyncDisposable
 @using Sufficit.Telephony.Panel.Operations
 @inject QueueBoardAccess Access
+@inject PanelOptions Options
 @inject PanelAccess PanelAuthorization
 @inject NavigationManager Navigation
 @inject IWebHostEnvironment Environment
@@ -160,7 +161,7 @@
     private Task? Loop;
     private string SelectedNode => Node == "all" ? "all" : Samples.FirstOrDefault(s => s.MatchesNode(Node))?.Node ?? Node;
     private IEnumerable<QueueBoardSample> FilteredSamples => Samples.Where(s => (Context.Length == 0 || s.ContextId.ToString("N") == Context) && s.MatchesNode(Node));
-    private string ManagementUrl => "https://blazor.sufficit.com.br/pages/telephony/queue" + (Context.Length > 0 ? "?contextid=" + Context : "");
+    private string ManagementUrl => Options.Blazor("pages/telephony/queue") + (Context.Length > 0 ? "?contextid=" + Context : "");
     protected override async Task OnInitializedAsync()
     {
         ReadUrl(); Navigation.LocationChanged += LocationChanged;

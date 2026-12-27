@@ -8,8 +8,9 @@ using Sufficit.Identity.Authorization;
 namespace Sufficit.Telephony.Panel.Security;
 
 /// <summary>Application-owned portfolio from Endpoints; never changes Identity monitor grants.</summary>
-public sealed class PanelPortfolioClient(IHttpClientFactory clients, TimeProvider clock) : IDisposable
+public sealed class PanelPortfolioClient(IHttpClientFactory clients, TimeProvider clock, PanelOptions? options = null) : IDisposable
 {
+    private readonly PanelOptions options = options ?? new();
     private readonly MemoryCache cache = new(new MemoryCacheOptions { SizeLimit = 200 });
     private readonly SemaphoreSlim gate = new(1, 1);
     public async Task<CurrentAuthorization> Expand(CurrentAuthorization permissions, string token, CancellationToken ct)
@@ -25,7 +26,7 @@ public sealed class PanelPortfolioClient(IHttpClientFactory clients, TimeProvide
             cache.Remove(key);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(5));
-            using var request = new HttpRequestMessage(HttpMethod.Get, "https://endpoints.sufficit.com.br/telephony/panel/contexts");
+            using var request = new HttpRequestMessage(HttpMethod.Get, options.Endpoints("telephony/panel/contexts"));
             request.Headers.Authorization = new("Bearer", token);
             using var response = await clients.CreateClient("operations").SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             response.EnsureSuccessStatusCode();

@@ -12,6 +12,8 @@ public sealed class ProductShowcase(IHttpClientFactory clients, TimeProvider tim
     public const string DefaultBaseAddress = "https://landing.sufficit.com.br";
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
     private readonly Uri _address = new(new Uri(baseAddress is { Length: > 0 } ? baseAddress : DefaultBaseAddress), "/api/public/showcase");
+    /// <summary>Scheme and host of the service, the only external origin product icons may come from.</summary>
+    public string Origin => _address.GetLeftPart(UriPartial.Authority);
     private readonly SemaphoreSlim _gate = new(1, 1);
     private IReadOnlyList<ProductCard> _cards = [];
     private DateTimeOffset _readAt = DateTimeOffset.MinValue;

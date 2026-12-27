@@ -7,18 +7,19 @@ using Sufficit.Telephony.Monitor;
 
 namespace Sufficit.Telephony.Panel.Operations;
 
-public sealed partial class OperationsApi(IHttpClientFactory clients)
+public sealed partial class OperationsApi(IHttpClientFactory clients, PanelOptions? options = null)
 {
+    private readonly PanelOptions options = options ?? new();
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     { Converters = { new JsonStringEnumConverter() } };
     private async Task<JsonElement> Send(string token, string path, CancellationToken ct, object? body = null)
     {
-        using var request = new HttpRequestMessage(body is null ? HttpMethod.Get : HttpMethod.Post, "https://endpoints.sufficit.com.br/" + path);
+        using var request = new HttpRequestMessage(body is null ? HttpMethod.Get : HttpMethod.Post, options.Endpoints(path));
         request.Headers.Authorization = new("Bearer", token);
         if (body is not null) request.Content = JsonContent.Create(body, options: Json);
         using var response = await clients.CreateClient("operations").SendAsync(request, ct);
         if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-            throw new UnauthorizedAccessException("A API não autorizou esta conta para os dados telefônicos deste cliente. Verifique os direitos de telefonia na Identity.");
+            throw new UnauthorizedAccessException("The API did not authorize this account for this customer's telephony data. Check telephony entitlements in Identity.");
         response.EnsureSuccessStatusCode();
         if (response.StatusCode == HttpStatusCode.NoContent) return default;
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
@@ -77,9 +78,9 @@ public sealed partial class OperationsApi(IHttpClientFactory clients)
         var json = await Send(token, $"telephony/panel/cards?contextid={context:D}", ct);
         if (json.ValueKind == JsonValueKind.Undefined) return [];
         var cards = json.Deserialize<EventsPanelCardInfo[]>(Json) ?? [];
-        if (cards.Length > 2000) throw new InvalidOperationException("Há mais de 2.000 recursos. Selecione um cliente para reduzir a consulta.");
+        if (cards.Length > 2000) throw new InvalidOperationException("More than 2,000 resources. Select a customer to reduce the query.");
         if (cards.Any(c => c.Channels is null || c.Channels.Count > 64 || c.Label is null || c.Label.Length > 256 || c.Channels.Any(p => p is null || p.Length > 256)))
-            throw new InvalidOperationException("O cadastro de recursos excede os limites de segurança do painel. Revise os identificadores no portal.");
+            throw new InvalidOperationException("The resource configuration exceeds the panel's safety limits. Review identifiers in the portal.");
         // The portal titles cards with the extension description, which may be empty.
         // Never render a blank card: fall back to the endpoint identifier the operator dials.
         foreach (var card in cards.Where(c => string.IsNullOrWhiteSpace(c.Label)))
@@ -118,6 +119,6 @@ public sealed partial class OperationsApi(IHttpClientFactory clients)
     {
         var json = await Send(token, "telephony/monitor/actions", ct, request);
         if (json.ValueKind != JsonValueKind.Object || !json.TryGetProperty("accepted", out var success) || success.ValueKind != JsonValueKind.True)
-            throw new InvalidOperationException("A API não confirmou o início do monitoramento.");
+            throw new InvalidOperationException("The API did not confirm monitoring started.");
     }
 }

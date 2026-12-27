@@ -1,6 +1,6 @@
 @using Sufficit.Telephony.Panel.Operations
 @implements IDisposable
-@inject IConfiguration Configuration
+@inject PanelOptions Options
 @inject OperationsAccess Access
 @inject PanelDiagnostics Diagnostics
 @inject NavigationManager Navigation
@@ -38,8 +38,7 @@
     private CancellationTokenSource? request;
     private bool Loading, LookupError, Missing, Ambiguous;
     private PanelDiagnostic? Failure;
-    private string BlazorRoot => (Configuration["Panel:BlazorBaseAddress"] is { Length: > 0 } root
-        ? root : "https://blazor.sufficit.com.br").TrimEnd('/');
+    private string BlazorRoot => Options.BlazorBaseAddress.TrimEnd('/');
     private string ListUrl => BlazorRoot + "/pages/telephony/queue" + (Context is { } id ? $"?contextid={id:N}" : "");
 
     protected override Task OnParametersSetAsync() => Resolve();

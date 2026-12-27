@@ -13,7 +13,7 @@
 @inject AuthenticationStateProvider Authentication
 @inject Sufficit.Blazor.UI.Services.ISUIToast Toast
 @inject SupportChat Support
-@inject IConfiguration Configuration
+@inject PanelOptions Options
 
 <PageTitle>@Text["Telephony · Sufficit Panel"]</PageTitle>
 <CascadingValue Name="PanelLanguage" Value="Text.Language">
@@ -200,7 +200,7 @@
     {
         get
         {
-            var root = (Configuration["Panel:BlazorBaseAddress"] is { Length: > 0 } b ? b : "https://blazor.sufficit.com.br").TrimEnd('/');
+            var root = Options.BlazorBaseAddress.TrimEnd('/');
             var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query);
             return query.TryGetValue("contextid", out var value) && Guid.TryParse(value.ToString(), out var context) && context != Guid.Empty
                 ? $"{root}/pages/telephony/panel-access?contextid={context:D}"
