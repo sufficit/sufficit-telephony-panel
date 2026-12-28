@@ -8,9 +8,10 @@ const assert = require('node:assert/strict');
         page.setDefaultTimeout(8000);
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
-        page.on('console', m => { if (m.type() === 'error') errors.push(m.text().slice(0, 220)); });
-        // The console message of a failed load does not name the resource.
-        page.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url().slice(0, 220)); });
+        // Failed loads are taken from the responses, which name the resource; their console message does not.
+        page.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) errors.push(m.text().slice(0, 220)); });
+        // Newer SDKs make the Development page ask for hot reload settings that only exist under dotnet watch.
+        page.on('response', r => { if (r.status() >= 400 && !r.url().includes('/_framework/dotnet-browser-tools/')) errors.push(r.status() + ' ' + r.url().slice(0, 220)); });
         await page.addInitScript(() => localStorage.setItem('telephony-panel-language-v2', 'pt-BR'));
         const base = 'http://127.0.0.1:5169/board';
         const id = '11111111111171118111111111111111';

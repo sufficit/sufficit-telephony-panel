@@ -97,9 +97,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          # Same feature band as the development and publish hosts. Newer bands add
-          # Development-only browser tooling requests that the checks report as failed loads.
-          dotnet-version: '10.0.1xx'
+          dotnet-version: '10.0.x'
 
       - name: Verify siblings match the lock
         working-directory: sufficit-telephony-panel
