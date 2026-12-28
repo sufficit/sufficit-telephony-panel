@@ -9,6 +9,8 @@ const assert = require('node:assert/strict');
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
         page.on('console', m => { if (m.type() === 'error') errors.push(m.text().slice(0, 220)); });
+        // The console message of a failed load does not name the resource.
+        page.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url().slice(0, 220)); });
         await page.addInitScript(() => localStorage.setItem('telephony-panel-language-v2', 'pt-BR'));
         const base = 'http://127.0.0.1:5169/board';
         const id = '11111111111171118111111111111111';
