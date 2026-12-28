@@ -49,6 +49,7 @@ public sealed class PanelChecks
     [Fact] public Task Operations() => OperationsChecks.Run(Check);
     [Fact] public void BoardSupervision() => BoardSupervisionChecks.Run(Check);
     [Fact] public Task SharedTelemetry() => SharedTelemetryChecks.Run(Check);
+    [Fact] public Task SharedTelemetryLifetime() => SharedTelemetryLifetimeChecks.Run(Check);
     [Fact] public void CallGrouping() => CallGroupingChecks.Run(Check);
     [Fact] public void QueueCallFlow() => QueueCallFlowChecks.Run(Check);
     [Fact] public Task QueueBoard() => QueueBoardChecks.Run(Check);

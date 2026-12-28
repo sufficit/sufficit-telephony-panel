@@ -10,8 +10,13 @@ public sealed class SharedTelemetry(IConfiguration configuration, ILogger<Shared
     private volatile bool connected;
     private long lastFrame;
     private long connectedAt;
+    /// <summary>
+    /// Longest silence of a healthy stream; the collector sends a heartbeat every ten seconds. The stream itself has no
+    /// deadline: renewing a healthy one leaves the panel without live data, and without supervision, until it reconnects.
+    /// </summary>
+    public TimeSpan Silence { get; init; } = TimeSpan.FromSeconds(25);
     public bool Enabled => !string.IsNullOrWhiteSpace(configuration["Telemetry:Socket"]);
-    public bool Connected => connected && DateTimeOffset.UtcNow - new DateTimeOffset(Interlocked.Read(ref lastFrame), TimeSpan.Zero) < TimeSpan.FromSeconds(25);
+    public bool Connected => connected && DateTimeOffset.UtcNow - new DateTimeOffset(Interlocked.Read(ref lastFrame), TimeSpan.Zero) < Silence;
     public DateTimeOffset? ConnectedAt => Connected ? new DateTimeOffset(Interlocked.Read(ref connectedAt), TimeSpan.Zero) : null;
     public LiveProjection Projection => replica.Projection;
     private readonly Lazy<Telemetry.TelemetryClient> distributionClient = new(() =>
@@ -46,12 +51,15 @@ public sealed class SharedTelemetry(IConfiguration configuration, ILogger<Shared
         var client = new Telemetry.TelemetryClient(channel);
         while (!stop.IsCancellationRequested)
         {
+            using var alive = CancellationTokenSource.CreateLinkedTokenSource(stop);
+            alive.CancelAfter(Silence);
             try
             {
                 using var call = client.Watch(new WatchRequest { Epoch = replica.Epoch, AfterSequence = replica.Sequence },
-                    deadline: DateTime.UtcNow.AddMinutes(10), cancellationToken: stop);
-                while (await call.ResponseStream.MoveNext(stop))
+                    cancellationToken: alive.Token);
+                while (await call.ResponseStream.MoveNext(alive.Token))
                 {
+                    alive.CancelAfter(Silence);
                     replica.Apply(call.ResponseStream.Current);
                     Interlocked.Exchange(ref lastFrame, DateTimeOffset.UtcNow.UtcTicks);
                     if (!connected && replica.Ready) Interlocked.Exchange(ref connectedAt, (replica.StartedAt ?? DateTimeOffset.UtcNow).UtcTicks);
@@ -60,6 +68,8 @@ public sealed class SharedTelemetry(IConfiguration configuration, ILogger<Shared
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { break; }
             catch (RpcException e) when (stop.IsCancellationRequested && e.StatusCode == StatusCode.Cancelled) { break; }
+            catch (Exception e) when (alive.IsCancellationRequested && (e is OperationCanceledException || e is RpcException { StatusCode: StatusCode.Cancelled }))
+            { logger.LogWarning("Internal telemetry silent for {Seconds} s; reconnecting", (int)Silence.TotalSeconds); }
             catch (InvalidDataException) { replica.Reset(); logger.LogWarning("Telemetry sequence mismatch; requesting fresh snapshot"); }
             catch (Exception e)
             {
