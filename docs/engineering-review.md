@@ -294,9 +294,9 @@ users.
 
 ## What needs a decision or a check
 
-1. **First CI run.** The workflow reads the four private siblings with the
-   organization secret `GH_PAT`. `STANDARDSYNCKEY`, which the other repositories use,
-   is a per-repository secret and does not exist here.
+1. **CI access to private siblings.** Each of the four private siblings has a
+   read-only deploy key, stored here as a `SIBLING_KEY_*` secret. A new private
+   sibling needs its own key and secret.
 2. **Support chat under the new policy.** The policy allows the chat origin for
    scripts, frames and images. Open the chat once on a staging or production build,
    on the denied-access page and inside the panel, before relying on it.
