@@ -33,4 +33,36 @@ public sealed class QueueBoardAccess(PanelAccess access, QueueBoardReader reader
         permissions.SelectContext(context);
         return result.Where(s => permissions.CanRead(s.ContextId) || permissions.GlobalPanel && s.ContextId == Guid.Empty).ToArray();
     }
+
+    /// <summary>
+    /// When the queues found an extension without a registered device, on every configured node. The controller keeps
+    /// these changes as events of a visit with the endpoint's own id, for seven days.
+    /// </summary>
+    public async Task<QueueAbsenceHistory> Absences(Guid context, Guid endpoint, CancellationToken ct)
+    {
+        const int maxPages = 20;
+        var periods = new List<QueueAbsencePeriod>(); var unavailable = new List<string>();
+        foreach (var source in (await Read(context, ct)).Where(s => s.ContextId == context && s.NodeId != Guid.Empty).DistinctBy(s => s.NodeId))
+        {
+            var events = new List<QueueDiagnosticEvent>();
+            long? after = 0;
+            try
+            {
+                for (var page = 0; page < maxPages && after is { } cursor; page++)
+                {
+                    var result = await Diagnostic<QueueDiagnosticEvents>(context, source.NodeId, $"calls/{endpoint:N}/events?after={cursor}&limit=100", ct);
+                    events.AddRange(result.Items);
+                    if (!result.Health.StorageAvailable && !unavailable.Contains(source.Node)) unavailable.Add(source.Node);
+                    after = result.NextCursor;
+                }
+                if (after is not null && !unavailable.Contains(source.Node)) unavailable.Add(source.Node);
+            }
+            // One node without an answer must not hide what the others know.
+            catch (Exception e) when (!ct.IsCancellationRequested && (e is InvalidOperationException or HttpRequestException or IOException or System.Text.Json.JsonException or OperationCanceledException))
+            { if (!unavailable.Contains(source.Node)) unavailable.Add(source.Node); }
+            periods.AddRange(QueueAbsencePeriod.Build(source.Node, events));
+        }
+        ct.ThrowIfCancellationRequested();
+        return new([.. periods.OrderByDescending(p => p.From)], [.. unavailable]);
+    }
 }

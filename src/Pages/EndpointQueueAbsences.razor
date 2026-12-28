@@ -1,0 +1,73 @@
+@using Sufficit.Telephony.Panel.Operations
+@implements IDisposable
+@inject QueueBoardAccess Access
+@inject PanelDiagnostics Diagnostics
+
+<section class="endpoint-absences" aria-label="@Text["Queues"]" aria-busy="@(Busy ? "true" : "false")">
+    <div class="absences-toolbar">
+        <strong>@Text["Periods without a registered device"]</strong>
+        <SUIButton OnClick="Refresh" Disabled="Busy" StartIcon="@SUIIcons.Refresh" VariantValue="SUIVariant.Text">@Text["Refresh"]</SUIButton>
+    </div>
+    <p class="secondary">@Text["Queues do not call an extension without a registered device. Last 7 days."]</p>
+    @if (Busy) { <SUIProgressLinear Indeterminate="true" aria-label="@Text["Loading history…"]" /> }
+    @if (Error is not null) { <div role="alert"><SUIAlert ToneValue="SUITone.Warning">@Text[Error]</SUIAlert></div> }
+    @if (History is { } history)
+    {
+        @if (history.Unavailable.Length > 0)
+        { <div role="alert"><SUIAlert ToneValue="SUITone.Warning">@Text.Format("Incomplete history from: {0}.", string.Join(", ", history.Unavailable))</SUIAlert></div> }
+        @if (history.Periods.Length > 0)
+        {
+            <SUITable T="QueueAbsencePeriod" Items="history.Periods.Skip(Page * PageSize).Take(PageSize)" Dense="true" StackOnMobile="true" ColumnCount="4">
+                <HeaderContent>
+                    <SUITh>@Text["Without device since"]</SUITh><SUITh>@Text["Returned"]</SUITh><SUITh>@Text["Duration"]</SUITh><SUITh>@Text["Server"]</SUITh>
+                </HeaderContent>
+                <RowTemplate Context="period">
+                    <SUITd DataLabel="@Text["Without device since"]">@Time(period.From)</SUITd>
+                    <SUITd DataLabel="@Text["Returned"]">@(period.Until is { } until ? Time(until) : Text["No return recorded"])</SUITd>
+                    <SUITd DataLabel="@Text["Duration"]">@(period.Until is { } end ? Duration(end - period.From) : "—")</SUITd>
+                    <SUITd DataLabel="@Text["Server"]">@period.Node</SUITd>
+                </RowTemplate>
+            </SUITable>
+            <Pager Total="history.Periods.Length" Page="Page" PageChanged="value => Page = value" PageSize="PageSize" />
+            <p class="secondary">@Text["Times show when a queue noticed the change, during a call. For the current state, see PJSIP contacts."]</p>
+        }
+        else if (history.Unavailable.Length == 0)
+        { <p class="monitor-empty">@Text["No absence recorded in the last 7 days."]</p> }
+    }
+</section>
+
+@code {
+    private const int PageSize = 10;
+    [Parameter, EditorRequired] public EndpointContactTarget Target { get; set; } = default!;
+    [Parameter] public bool Preview { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private QueueAbsenceHistory? History;
+    private string? Error;
+    private bool Busy;
+    private int Page;
+
+    protected override Task OnInitializedAsync() => Refresh();
+    private async Task Refresh()
+    {
+        if (Busy) return;
+        Busy = true; Error = null;
+        var ct = lifetime.Token;
+        try
+        {
+            History = Preview ? QueueMonitorFixture.Absences() : await Access.Absences(Target.ContextId, Target.EndpointId, ct);
+            Page = 0;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (UnauthorizedAccessException) { History = null; Error = "You do not have permission to view the queue history of this extension."; }
+        catch (Exception e)
+        {
+            Diagnostics.Report(e, "read-endpoint-absences");
+            History = null; Error = "Could not load the queue history. Refresh to try again.";
+        }
+        finally { Busy = false; }
+    }
+    private string Time(DateTimeOffset value) => value.ToLocalTime().ToString("G", Text.Culture);
+    private static string Duration(TimeSpan value) => value.TotalMinutes < 1 ? $"{(int)value.TotalSeconds} s"
+        : value.TotalHours < 1 ? $"{(int)value.TotalMinutes} min" : value.TotalDays < 1 ? $"{(int)value.TotalHours} h {value.Minutes} min" : $"{(int)value.TotalDays} d {value.Hours} h";
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

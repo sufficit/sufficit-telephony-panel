@@ -5,11 +5,12 @@
 @inject OperationsAccess Operations
 <section class="queue-call-diagnostics" aria-labelledby="queue-call-history-title">
     <h3 id="queue-call-history-title">@Text["Call diagnostics"]</h3>
-    <p class="muted">@Text["History is queried on demand, up to 50 calls per page from the last hour. It does not add a polling loop per call."]</p>
+    <p class="muted">@Text["History is queried on demand, up to 50 calls per page. Without a time, it covers the last hour; with one, 30 minutes before and after."]</p>
     <SUISelect TValue="string" Label="@Text["Source"]" Value="Source" ValueChanged="ChangeSource" Disabled="Busy">
         @foreach (var source in Sources.DistinctBy(s => (s.ContextId,s.NodeId)))
         { <SUISelectItem Value="@($"{source.ContextId:N}:{source.NodeId:N}")">@source.Node · @source.ContextId.ToString("N")</SUISelectItem> }
     </SUISelect>
+    <SUITextField TValue="DateTime?" InputType="datetime-local" Label="@Text["Call time (optional)"]" @bind-Value="Moment" Disabled="Busy" />
     <SUIButton OnClick="() => ReadCalls(false)" Disabled="Busy" VariantValue="SUIVariant.Outlined">@Text["Query calls"]</SUIButton>
     @if (Busy) { <SUIProgressLinear Indeterminate="true" aria-label="@Text["Loading diagnostics"]" /> }
     @if (Error is not null) { <SUIAlert ToneValue="SUITone.Warning">@Text[Error]</SUIAlert> }
@@ -39,9 +40,9 @@
                     @if (context.Progress is { } progress)
                     {
                         @if (progress.ConnectedExtension is { } agent)
-                        { <div>@Text["Answered by extension"] @agent</div> }
+                        { <div>@Text["Answered by extension"] @Names[agent]</div> }
                         @if (progress.DialedExtensions is { Length: > 0 } dialed)
-                        { <div>@Text["Dial attempts"]: @string.Join(", ", dialed)@if (progress.DialedCount > dialed.Length) { <span> (+@(progress.DialedCount - dialed.Length))</span> }</div> }
+                        { <div>@Text["Dial attempts"]: @string.Join(", ", dialed.Select(d => Names[d]))@if (progress.DialedCount > dialed.Length) { <span> (+@(progress.DialedCount - dialed.Length))</span> }</div> }
                         else if (progress.ConnectedExtension is null)
                         { <div>@Text[progress.OfferObserved ? "Offer created" : "Queue visit recorded"]</div> }
                         @if (progress.Incomplete) { <div class="muted">@Text["Incomplete history"]</div> }
@@ -83,7 +84,7 @@
             }
             <ol>@foreach (var item in Events.Items)
             { <li @key="item.Id"><time>@Time(item.OccurredAt)</time> · @Text[Kind(item.Kind)]
-                @if (!string.IsNullOrEmpty(item.Extension)) { <span> · @Text["Extension"] @item.Extension</span> }
+                @if (!string.IsNullOrEmpty(item.Extension)) { <span> · @Text["Extension"] @Names[item.Extension]</span> }
                 @if (!string.IsNullOrEmpty(item.Reason)) { <span> · @Text[Outcome(item.Reason)]</span> }
             </li> }</ol>
             @if (Events.Items.Length == 0) { <p>@Text["No diagnostic events were retained for this call. Earlier events cannot be reconstructed."]</p> }
@@ -142,7 +143,19 @@
     }
     private Task ReadCalls(bool next) => Execute(async (context,node) =>
     {
-        if (!next) { Until=DateTimeOffset.UtcNow; From=Until.AddHours(-1); }
+        if (!next)
+        {
+            var now=DateTimeOffset.UtcNow;
+            Until=now; From=now.AddHours(-1);
+            if (Moment is { } moment)
+            {
+                var at=new DateTimeOffset(DateTime.SpecifyKind(moment,DateTimeKind.Local));
+                if (at>now || at<now.AddDays(-7)) { Error="Choose a time in the last 7 days."; return; }
+                From=at.AddMinutes(-30); if (From<now.AddDays(-7).AddMinutes(1)) From=now.AddDays(-7).AddMinutes(1);
+                Until=at.AddMinutes(30); if (Until>now) Until=now;
+            }
+        }
+        await LoadNames(context);
         var path=$"calls?from={Uri.EscapeDataString(From.ToString("O"))}&until={Uri.EscapeDataString(Until.ToString("O"))}&limit=50";
         if(next && Calls?.NextCursor is { } cursor) path+="&cursor="+Uri.EscapeDataString(cursor);
         var version=Version;
@@ -154,8 +167,20 @@
     private bool LiveSelection => SelectedVisit != null && Events != null && SelectedVisit.Visit.Id.Equals(Events.VisitId.ToString("N"), StringComparison.OrdinalIgnoreCase);
     private Task SelectCall(QueueDiagnosticCall call) { Events=null;Accounting=null;AccountingError=null;SelectedCall=call; return ReadEvents(call.VisitId,0); }
     private Task ReadNextEvents() => Events is { NextCursor: { } next } e ? ReadEvents(e.VisitId,next) : Task.CompletedTask;
+    private DateTime? Moment;
+    private ExtensionNames Names = ExtensionNames.Empty;
+    private Guid NamesContext;
+    /// <summary>Names only help reading: without the catalogue the identifiers stay visible.</summary>
+    private async Task LoadNames(Guid context)
+    {
+        if (Demo || NamesContext==context) return;
+        Names=ExtensionNames.Empty;
+        try { Names=new(await Operations.Cards(context,Lifetime.Token)); NamesContext=context; }
+        catch (Exception e) when (!Lifetime.IsCancellationRequested && (e is HttpRequestException or IOException or InvalidOperationException or UnauthorizedAccessException or System.Text.Json.JsonException or OperationCanceledException)) { }
+    }
     private Task ReadEvents(Guid visit,long after) => Execute(async (context,node) =>
     {
+        await LoadNames(context);
         var version=Version;
         var page=Demo ? QueueMonitorFixture.Events(context,node,visit) : await Access.Diagnostic<QueueDiagnosticEvents>(context,node,$"calls/{visit:N}/events?after={after}&limit=50",Lifetime.Token);
         if(version==Version && !Disposed) Events=page;
@@ -183,7 +208,7 @@
     });
     private static string AccountingStatus(string value)=>value switch {"confirmed"=>"Debit confirmed","pending_debit"=>"Debit pending","legacy_debit_unknown"=>"Historical debit not independently confirmed","not_reconciled"=>"Accounting not reconciled",_=>"Accounting not observed yet"};
     private string Time(DateTimeOffset at)=>at.ToLocalTime().ToString("G",Text.Culture);
-    private static string Kind(string kind)=>kind switch {"entered"=>"Entered queue","offered"=>"Offer created","ringing"=>"Calling extension","connected"=>"Conversation started","offer_finished"=>"Offer finished","finished"=>"Call finished",_=>"Observed event"};
-    private static string Outcome(string value)=>value switch {"completed"=>"Completed","abandoned"=>"Caller abandoned","timed_out"=>"Wait timed out","ring_timeout"=>"Ring timed out","BUSY"=>"Busy","NOANSWER"=>"No answer","no_answer_or_busy"=>"No answer or busy","cancelled_or_unavailable"=>"Cancelled or unavailable","rejected"=>"Capacity reached","interrupted"=>"Observation interrupted","empty"=>"No eligible agents","offer_expired_before_dial"=>"Offer expired before dial","subscriber_absent"=>"Subscriber absent","transport_failure"=>"Transport failure","channel_ended"=>"Channel ended",_=>value};
+    private static string Kind(string kind)=>kind switch {"entered"=>"Entered queue","ready"=>"Waiting for an extension","skipped"=>"Extension not called","offered"=>"Offer created","ringing"=>"Calling extension","connected"=>"Conversation started","offer_finished"=>"Offer finished","finished"=>"Call finished",_=>"Observed event"};
+    private static string Outcome(string value)=>value switch {"completed"=>"Completed","abandoned"=>"Caller abandoned","timed_out"=>"Wait timed out","ring_timeout"=>"Ring timed out","BUSY"=>"Busy","NOANSWER"=>"No answer","no_answer_or_busy"=>"No answer or busy","cancelled_or_unavailable"=>"Cancelled or unavailable","rejected"=>"Capacity reached","interrupted"=>"Observation interrupted","empty"=>"No eligible agents","offer_expired_before_dial"=>"Offer expired before dial","subscriber_absent"=>"No registered device","extension_presence"=>"Do not disturb on","transport_failure"=>"Transport failure","channel_ended"=>"Channel ended",_=>value};
     public void Dispose() { Disposed=true; Lifetime.Cancel(); Lifetime.Dispose(); }
 }

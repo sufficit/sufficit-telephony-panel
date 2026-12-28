@@ -84,6 +84,19 @@ Snapshots use server-only read credentials, context/node shape validation, a
 agent readings expire after 15 seconds; stale/unavailable readings are not shown
 as available agents. Expanded contact/history details stay open during refresh.
 
+### Why an extension did not ring
+
+Queues do not call an extension without a registered device (`sufficit-ari`,
+`docs/contracts/agent-reachability.md`). Two places explain it, both read on demand:
+
+- Board, extension details, **Queues** tab: periods without a registered device in the
+  last seven days, per voice node. Source: `calls/{endpointId}/events`. Times show when a
+  queue noticed the change, so a change without calls appears only on the next call. A
+  controller restart can lose a return; the PJSIP contacts tab shows the current state.
+- `/queues`, call diagnostics: the call timeline lists the extensions that were not
+  called and the reason. The optional call time reads 30 minutes before and after any
+  moment of the last seven days. Extensions appear by number and description.
+
 The history is a bounded journal of **observed changes**, not exact SIP REGISTER
 message times. Each identity keeps at most 20 changes over seven days. Contact IP,
 Via IP, declared User-Agent and expiry may be absent. User-Agent is self-declared;

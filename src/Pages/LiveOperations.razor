@@ -287,6 +287,12 @@ else
                             <SUITabPanel Text="@Text["PJSIP contacts"]">
                                 <EndpointContacts Target="target" Extension="@tile.DisplayTitle" Preview="Demo" />
                             </SUITabPanel>
+                            @if (QueueAccess.Configured || Demo)
+                            {
+                            <SUITabPanel Text="@Text["Queues"]">
+                                <EndpointQueueAbsences Target="target" Preview="Demo" />
+                            </SUITabPanel>
+                            }
                         </SUITabs>
                     }
                     else

@@ -11,7 +11,13 @@ internal static class QueueMonitorFixture
     public static QueueDiagnosticEvents Events(Guid context,Guid node,Guid visit)
     {
         var now=DateTimeOffset.UtcNow;
-        return new(context,node,visit,[new(1,now.AddSeconds(-90),"entered",null,null),new(2,now.AddSeconds(-75),"offered","6018",null),new(3,now.AddSeconds(-74),"ringing","6018",null),new(4,now.AddSeconds(-60),"offer_finished","6018","NOANSWER"),new(5,now.AddSeconds(-51),"ringing","6019",null),new(6,now.AddSeconds(-50),"connected","6019",null),new(7,now.AddSeconds(-24),"finished",null,"completed")],null,new(7,7,0,0,true));
+        return new(context,node,visit,[new(1,now.AddSeconds(-90),"entered",null,null),new(2,now.AddSeconds(-76),"skipped","6020","subscriber_absent"),new(3,now.AddSeconds(-75),"offered","6018",null),new(4,now.AddSeconds(-74),"ringing","6018",null),new(5,now.AddSeconds(-60),"offer_finished","6018","NOANSWER"),new(6,now.AddSeconds(-51),"ringing","6019",null),new(7,now.AddSeconds(-50),"connected","6019",null),new(8,now.AddSeconds(-24),"finished",null,"completed")],null,new(8,8,0,0,true));
+    }
+    public static QueueAbsenceHistory Absences()
+    {
+        var now=DateTimeOffset.UtcNow;
+        return new([.. QueueAbsencePeriod.Build("eveo-alpha-voip",[new(1,now.AddHours(-30),"agent_absent","6018",null),new(2,now.AddHours(-29),"agent_reachable","6018",null),
+            new(3,now.AddMinutes(-42),"agent_absent","6018",null)]).OrderByDescending(p=>p.From)],[]);
     }
     public static QueueDiagnosticReport Report(Guid context,Guid node)=>new(context,node,[new(Guid.ParseExact("33333333333343338333333333333333","N"),20,16,2,2,12.5m,14,20)]);
     public static QueueBoardSample[] Create()

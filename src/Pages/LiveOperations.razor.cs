@@ -151,16 +151,16 @@ public partial class LiveOperations
     private OperatorTile[] GroupedBoardTiles => tiles.Grouped(BoardTiles, Node);
     private OperatorTile[] VisibleTiles =>
         new BoardTileFilter(StatusFilter, OnlyObservedChannels, TextKinds, Filter, RepresentativeId, Company).Apply(GroupedBoardTiles);
-    // Removing the last contact can remove the live tile. Keep its contacts tab open for the result.
+    // Removing the last contact can remove the live tile. Keep its contacts or queues tab open.
     private OperatorTile? ContactTile;
     private int ResourceTab;
     private OperatorTile? SelectedTile => VisibleTiles.FirstOrDefault(t => t.Id == SelectedTileId)
-        ?? (ResourceTab == 1 && ContactTile?.Id == SelectedTileId
+        ?? (ResourceTab > 0 && ContactTile?.Id == SelectedTileId
             && ContactTile is { } tile && EndpointContactTarget.From(tile, Context) is { } target
             && Permissions.CanRead(target.ContextId) ? tile : null);
     private void SetResourceTab(int index)
     {
-        ContactTile = index == 1 ? SelectedTile : null;
+        ContactTile = index > 0 ? SelectedTile : null;
         ResourceTab = index;
         CancelAction();
     }

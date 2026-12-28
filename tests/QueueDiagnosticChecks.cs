@@ -1,3 +1,4 @@
+using Sufficit.Telephony.Panel;
 using Sufficit.Telephony.Panel.Operations;
 static class QueueDiagnosticChecks
 {
@@ -59,5 +60,18 @@ static class QueueDiagnosticChecks
         check(watch["1001"].UnwatchedNodes.Length==0 && watch["1002"].UnwatchedNodes.SequenceEqual(["eveo"]) && watch["1002"].WatchedNodes.SequenceEqual(["google"]),
             "Presence monitoring is reported per node for queue screens");
         check(new QueueAgentPresence(context.ToString("N"),"1003",DateTimeOffset.UtcNow,null,null,null).Monitored,"Older nodes without the field read as watched");
+        // Queue absences: only changes are stored, per voice node.
+        var start=new DateTimeOffset(2026,12,28,17,0,0,TimeSpan.Zero);
+        QueueDiagnosticEvent Change(long id,int minute,string kind)=>new(id,start.AddMinutes(minute),kind,null,null);
+        var periods=QueueAbsencePeriod.Build("alpha",[Change(3,30,"agent_reachable"),Change(1,0,"agent_absent"),Change(2,10,"agent_absent"),Change(4,50,"agent_absent")]).ToArray();
+        check(periods.SequenceEqual([new("alpha",start,start.AddMinutes(30)),new("alpha",start.AddMinutes(50),null)]),"Repeated absence keeps its first time and the last one stays open");
+        check(!QueueAbsencePeriod.Build("alpha",[Change(1,0,"agent_reachable"),Change(2,1,"offered")]).Any(),"A return without a known absence creates no period");
+        var endpoint=Guid.NewGuid();var described=Guid.NewGuid();
+        var names=new ExtensionNames([
+            new(){Kind=EventsPanelCardKind.PEER,Label="Recepção",Channels=["^SIP/0000006001",$"^PJSIP/{endpoint:N}",$"^PJSIP/wss-{endpoint:N}"]},
+            new(){Kind=EventsPanelCardKind.PEER,Label="6002 Vendas",Channels=[$"^PJSIP/{described:N}"]}]);
+        check(names[endpoint.ToString("N")]=="6001 · Recepção" && names[described.ToString("N")]=="6002 Vendas","Queue events show the extension number and description");
+        var unknown=Guid.NewGuid().ToString("N");
+        check(names[unknown]==unknown && names["6018"]=="6018","Unknown extensions keep their identifier");
     }
 }
