@@ -66,7 +66,7 @@ jobs:
         with:
           repository: sufficit/sufficit-ami-events
           ref: ${{ steps.pins.outputs.sufficit-ami-events }}
-          token: ${{ secrets.STANDARDSYNCKEY }}
+          token: ${{ secrets.GH_PAT }}
           path: sufficit-ami-events
 
       - name: Check out sufficit-identity-client
@@ -74,7 +74,7 @@ jobs:
         with:
           repository: sufficit/sufficit-identity-client
           ref: ${{ steps.pins.outputs.sufficit-identity-client }}
-          token: ${{ secrets.STANDARDSYNCKEY }}
+          token: ${{ secrets.GH_PAT }}
           path: sufficit-identity-client
 
       # Only the test project compiles files from these two.
@@ -83,7 +83,7 @@ jobs:
         with:
           repository: sufficit/sufficit-endpoints
           ref: ${{ steps.pins.outputs.sufficit-endpoints }}
-          token: ${{ secrets.STANDARDSYNCKEY }}
+          token: ${{ secrets.GH_PAT }}
           path: sufficit-endpoints
 
       - name: Check out sufficit-standard
@@ -91,7 +91,7 @@ jobs:
         with:
           repository: sufficit/sufficit-standard
           ref: ${{ steps.pins.outputs.sufficit-standard }}
-          token: ${{ secrets.STANDARDSYNCKEY }}
+          token: ${{ secrets.GH_PAT }}
           path: sufficit-standard
 
       - name: Setup .NET

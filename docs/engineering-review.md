@@ -294,9 +294,9 @@ users.
 
 ## What needs a decision or a check
 
-1. **First CI run.** The workflow uses the `STANDARDSYNCKEY` secret to read the four
-   private siblings, as the other repositories do. Whether this repository can see
-   that secret could not be checked from here.
+1. **First CI run.** The workflow reads the four private siblings with the
+   organization secret `GH_PAT`. `STANDARDSYNCKEY`, which the other repositories use,
+   is a per-repository secret and does not exist here.
 2. **Support chat under the new policy.** The policy allows the chat origin for
    scripts, frames and images. Open the chat once on a staging or production build,
    on the denied-access page and inside the panel, before relying on it.
