@@ -19,7 +19,7 @@ It is about **how the project is built**. What remains to validate in the produc
 | 2 | [Package with a high-severity advisory](#2-package-with-a-high-severity-advisory) | Done |
 | 3 | [The build depends on sibling checkouts](#3-the-build-depends-on-sibling-checkouts) | Pinned; packages still open |
 | 4 | [`Program.cs` held everything](#4-programcs-held-everything) | Done |
-| 5 | [`LiveOperations` is too large](#5-liveoperations-is-too-large) | Reduced by 40%; more open |
+| 5 | [`LiveOperations` is too large](#5-liveoperations-is-too-large) | Done for `LiveOperations`; two pages open |
 | 6 | [Home-made test runner](#6-home-made-test-runner) | Done |
 | 7 | [Service addresses in code](#7-service-addresses-in-code) | Done |
 | 8 | [No enforced style](#8-no-enforced-style) | Configured; reformat open |
@@ -31,7 +31,7 @@ It is about **how the project is built**. What remains to validate in the produc
 
 | Check | Before | After |
 | --- | --- | --- |
-| Unit checks | 1957 assertions, one process, stops at first failure | 52 xUnit facts, all pass |
+| Unit checks | 1957 assertions, one process, stops at first failure | 55 xUnit facts, all pass |
 | Browser and HTTP checks | 29 files, run by hand one at a time | 30 files, one command, all pass |
 | Build warnings | `NU1903` (high) | none |
 | Siblings | whatever is checked out | `siblings.lock.json`, verified |
@@ -176,7 +176,16 @@ selection, tile classification, inventory, supervision and hang-up in one compon
 and about 150 private members. `QueueDistribution.razor` (36 KB) and `Home.razor`
 (25 KB) follow the same path.
 
-**Now.** The code-behind went from 54 KB to 33 KB:
+**Now.** The code-behind went from 54 KB to 24 KB and keeps view state, filters, inventory
+and event forwarding:
+- `LiveObservationSession` holds the selected company or portfolio and everything read
+  for it: permissions, catalogue, observation, queues and their errors. It owns the
+  loading sequence, the polling step and the version that discards late answers. It reads
+  through `ILiveObservationSource` and tells the page what happened through
+  `ILiveObservationView`; the markup only reads the state.
+- `ChannelActions` holds supervision and hang-up: the pending confirmation, the request
+  being sent, its result and the reasons that block an action. `ChannelActionScope` is
+  what the page shows and may do at that moment.
 - `BoardTilePipeline` holds the three memoized steps from catalogue and observation
   to tiles (raw, classified, grouped).
 - `BoardTileFilter` holds state, activity and text matching and the final ordering.
@@ -186,15 +195,13 @@ and about 150 private members. `QueueDistribution.razor` (36 KB) and `Home.razor
 - The Development-only preview fixture (20 KB) moved to `LiveOperations.Demo.cs`. It
   is still a partial of the component; it was separated, not redesigned.
 
-`BoardTilePipelineChecks`, `BoardUrlWriterChecks` and `SupportRequestChecks` cover the
-extracted classes without a browser.
+`LiveObservationSessionChecks`, `ChannelActionsChecks`, `BoardTilePipelineChecks`,
+`BoardUrlWriterChecks` and `SupportRequestChecks` cover the extracted classes without a
+browser, including a selection overtaken by another one and a permission revoked while
+polling.
 
-**Still open**, each as its own change with checks:
-1. A coordinator for supervision and hang-up state (`Pending`, `ActionBusy`,
-   `BoardAction`), leaving the component with markup and event forwarding.
-2. `SelectClient` and the polling loop: the loading sequence still lives in the
-   component and mutates about thirty fields.
-3. The same treatment for `QueueDistribution.razor` and `Home.razor`.
+**Still open**: the same treatment for `QueueDistribution.razor` and `Home.razor`, each as
+its own change with checks.
 
 ### 6. Home-made test runner
 

@@ -14,7 +14,8 @@ using Sufficit.Telephony.Panel.Security;
 
 namespace Sufficit.Telephony.Panel.Pages;
 
-// State, URL sync, data loading and supervision logic. Markup and render fragments live in LiveOperations.razor.
+// View state, URL sync, inventory and event forwarding. Markup and render fragments live in LiveOperations.razor; the
+// selected company and its data in LiveObservationSession; supervision and hang-up in ChannelActions.
 public partial class LiveOperations
 {
     private LiveFormat Format => new(Text);
@@ -22,6 +23,9 @@ public partial class LiveOperations
     // Start in the requested area so the board is never mounted and torn down before the URL is applied.
     protected override void OnInitialized()
     {
+        Session = new(new LiveObservationSource(Access, QueueAccess), this, Diagnostics, Text, Clock, lifetime.Token);
+        Actions = new(Text, Diagnostics, () => ActionScope, (message, tone, duration) => Toast.Add(message, tone, duration),
+            (context, channel, mode) => Access.Monitor(context, channel, mode, lifetime.Token), row => Access.Hangup(row, lifetime.Token));
         if (BoardPage) return;
         var tab = BoardViewQuery.Parse(Navigation.Uri).Tab;
         Tab = tab == "trunks" ? "extensions" : tab;
@@ -57,7 +61,7 @@ public partial class LiveOperations
         Tab = BoardPage ? "board" : query.Tab;
         if (Tab == "trunks" && !Context.HasValue && !RepresentativeId.HasValue) Tab = "extensions";
         SettingsOpened |= Tab == "settings";
-        SelectedTileId = null; Pending = null; HangupPending = null;
+        SelectedTileId = null; Actions.Cancel();
         WriteUrl(true);
     }
     private bool FullscreenError;
@@ -70,12 +74,7 @@ public partial class LiveOperations
     private void SetBoardPage(int value) { Page = value; WriteUrl(); }
     private async Task ResetFilters() { Filter = ""; Node = "all"; StatusFilter = "all"; OnlyObservedChannels = false; TextKinds = BoardViewQuery.Kinds.ToArray(); Page = 0; if (Context.HasValue || RepresentativeId.HasValue) await ClearCompany(); WriteUrl(); }
     private bool Demo => Preview && Environment.IsDevelopment();
-    private Guid? Context;
-    /// <summary>Context requested in the URL that the current permissions do not cover (shown instead of an empty board).</summary>
-    private Guid? DeniedContext;
-    private CurrentAuthorization DeniedGrants = CurrentAuthorization.None;
-    private CurrentAuthorization Permissions = CurrentAuthorization.None;
-    private string ClientName = "", SearchText = "", Filter = "", Node = "all", Tab = "board";
+    private string SearchText = "", Filter = "", Node = "all", Tab = "board";
     private string? SelectedTileId;
     private OperatorTile[] demoTiles = [];
     private BoardConfiguration BoardConfiguration = new();
@@ -106,15 +105,15 @@ public partial class LiveOperations
     private async Task RefreshInventory()
     {
         if (Demo || RepresentativeId.HasValue) return;
-        var version = selectionVersion;
+        var version = Session.Version;
         try
         {
             var updated = await InventoryAccess.Observe(Context, RawBoardTiles, Cards, true, lifetime.Token);
-            if (version == selectionVersion) { inventoryTiles = updated; InventoryError = null; }
+            if (version == Session.Version) { inventoryTiles = updated; InventoryError = null; }
         }
         catch (Exception e) when (e is IOException or InvalidOperationException or System.Text.Json.JsonException)
         {
-            if (version == selectionVersion) { InventoryFailure = Diagnostics.Report(e, "inventory-read"); inventoryTiles = null; InventoryError = Text["Could not retain resources. The board shows only current observations; inventory was not deleted. Check panel storage."]; }
+            if (version == Session.Version) { InventoryFailure = Diagnostics.Report(e, "inventory-read"); inventoryTiles = null; InventoryError = Text["Could not retain resources. The board shows only current observations; inventory was not deleted. Check panel storage."]; }
         }
     }
     private async Task ClearInventory()
@@ -137,7 +136,7 @@ public partial class LiveOperations
     {
         if (!Demo) return;
         inventoryTiles = (inventoryTiles ?? demoTiles).Select(t => t with { LastSeen = t.Updated ?? DateTimeOffset.UtcNow, Rows = [] }).ToArray();
-        demoTiles = []; Rows = []; Observation = new(); Cards = [];
+        demoTiles = []; Session.Rows = []; Session.Observation = new(); Session.Cards = [];
     }
     private async Task ReadBoardConfiguration()
     {
@@ -162,43 +161,25 @@ public partial class LiveOperations
     {
         ContactTile = index > 0 ? SelectedTile : null;
         ResourceTab = index;
-        CancelAction();
+        Actions.Cancel();
     }
     private void SelectTile(OperatorTile tile) { SelectedTileId = tile.Id; SetResourceTab(0); }
     private void CloseTile() { SelectedTileId = null; SetResourceTab(0); }
-    private bool Busy, Searched, ActionBusy, FocusConfirmation;
-    private string? Error, SearchError, ActionMessage;
+    private bool Searched;
+    private string? SearchError;
     private string StatusFilter = "all";
     private bool OnlyObservedChannels;
-    private void ToggleObservedChannels() { OnlyObservedChannels = !OnlyObservedChannels; Page = 0; SelectedTileId = null; Pending = null; HangupPending = null; WriteUrl(); }
+    private void ToggleObservedChannels() { OnlyObservedChannels = !OnlyObservedChannels; Page = 0; SelectedTileId = null; Actions.Cancel(); WriteUrl(); }
     private (Guid Id, string Title)[] Clients = [];
-    private (Guid Id, string Title)? Supervisor;
-    private EventsPanelCardInfo[] Cards = [];
-    private EventsPanelCardInfo[] PortalCards = [];
     private bool DiagnosticPreview => Demo && Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query).ContainsKey("diagnosticpreview");
-    private string? InboundError;
-    private PanelDiagnostic? Failure, SearchFailure, ActionFailure, BoardFailure, InventoryFailure, SupervisorFailure;
+    private PanelDiagnostic? SearchFailure, BoardFailure, InventoryFailure;
     private static string PhaseLabel(string phase) => LiveFormat.PhaseLabel(phase);
-    private ObservedResource[] rows = [];
-    private ObservedCallGroup[] callGroups = [];
-    private ObservedResource[] Rows
-    {
-        get => rows;
-        set { rows = value; callGroups = ObservedCallGroup.Create(value); }
-    }
-    private OperationsConnection? Connection;
-    private AuthorizedObservation Observation = new();
-    private int selectionVersion;
-    private ObservedResource? Pending;
-    private TelephonyMonitorActionMode Mode;
     private ElementReference Confirmation;
     private readonly CancellationTokenSource lifetime = new();
     private Task? loop;
-    private DateTimeOffset AuthorizationChecked;
     private const int PageSize = 30;
     private int Page;
     private (string Key, string Label)[] Tabs => [("board", Text["Operation board"]), ("extensions", Text["Extensions"]), ("calls", Text["Calls"]), ("channels", Text["Channels"]), ("trunks", Text["Trunks"]), ("queues", Text["Call queues"]), ("settings", Text["Configure board"]), ("events", Text["Events"])];
-    private ObservedCallGroup[] CallGroups => callGroups;
     private ObservedCallGroup[] VisibleGroups => ObservedCallGroup.Filter(CallGroups, MatchesChannel);
     private bool Connected => Demo || Connection?.Connected == true;
     private DateTimeOffset? Since => Demo ? DateTimeOffset.UtcNow.AddMinutes(-8) : Connection?.ConnectedAt;
@@ -246,7 +227,7 @@ public partial class LiveOperations
     protected override async Task OnAfterRenderAsync(bool first)
     {
         FlushUrl();
-        if (FocusConfirmation) { FocusConfirmation = false; await Confirmation.FocusAsync(); }
+        if (Actions.TakeFocusRequest()) await Confirmation.FocusAsync();
         if (Fill != fitted) { fitted = Fill; await JS.InvokeVoidAsync(fitted ? "telephonyPanel.fitBoard" : "telephonyPanel.stopFitBoard"); }
         if (!first) return;
         Navigation.LocationChanged += LocationChanged;
@@ -265,7 +246,7 @@ public partial class LiveOperations
     }
     private async Task Search()
     {
-        Busy = true; SearchError = null; Clients = []; Searched = false;
+        Session.Busy = true; SearchError = null; Clients = []; Searched = false;
         try
         {
             if (Guid.TryParse(SearchText, out var id) && id != Guid.Empty) { await SelectClient(id, SearchText); return; }
@@ -273,89 +254,19 @@ public partial class LiveOperations
             Searched = true;
         }
         catch (Exception e) { SearchFailure = Diagnostics.Report(e, "company-search"); SearchError = ErrorText(e); }
-        finally { Busy = false; }
+        finally { Session.Busy = false; }
     }
-    private async Task SelectClient(Guid? id, string title, bool writeUrl = true, Guid? representative = null, bool initialLoad = false)
+    /// <summary>Resets what the page kept about the previous selection, then lets the session read the new one.</summary>
+    private Task SelectClient(Guid? id, string title, bool writeUrl = true, Guid? representative = null, bool initialLoad = false)
     {
-        if (ActionBusy || InventoryBusy) return;
-        var version = ++selectionVersion;
+        if (Actions.Busy || InventoryBusy) return Task.CompletedTask;
         inventoryTiles = null; ConfirmClearInventory = false; InventoryMessage = null; InventoryError = null;
-        DeniedContext = null;
-        RepresentativeId = representative; Portfolio = null; OwnRepresentative = null; ContactTile = null;
-        RepresentativeResults = []; RepresentativeSearched = false; demoTiles = []; Page = 0;
-        QueueLoading = true;
-        Busy = true; Error = null; Failure = null; SupervisorFailure = null; QueueSamples = []; QueueError = null; InboundError = null; ObservationError = null; SearchError = null; Pending = null; HangupPending = null; ActionMessage = null; Rows = []; Cards = []; PortalCards = []; Supervisor = null; Clients = []; Searched = false;
-        Context = id; ClientName = title; SelectedTileId = null; BoardAction = null;
-        Observation = new(); Connection = null;
+        ContactTile = null; SelectedTileId = null; demoTiles = []; Page = 0;
+        RepresentativeResults = []; RepresentativeSearched = false; Clients = []; Searched = false; SearchError = null;
+        Actions.Reset();
         if (writeUrl) WriteUrl();
         if (!id.HasValue && !representative.HasValue && Tab == "trunks") Tab = "extensions";
-        StateHasChanged();
-        try
-        {
-            if (Demo)
-            {
-                Permissions = CustomerAccessPreview.Read(Navigation.Uri);
-                if (!Permissions.GlobalPanel && Permissions.PanelContexts.Count > 1) OwnRepresentative = CustomerAccessPreview.First;
-                if (representative.HasValue) { LoadPortfolioPreview(representative.Value); return; }
-                Context = Permissions.SelectContext(id);
-                if (Permissions.SingleContext.HasValue) { ClientName = Context!.Value.ToString("D"); WriteUrl(); }
-                if (!Permissions.Manager && Tab == "settings") Tab = "board";
-                LoadDemo(); return;
-            }
-            var permissions = await Access.Permissions(lifetime.Token);
-            if (version != selectionVersion) return;
-            var own = await Access.OwnRepresentative(permissions, lifetime.Token);
-            if (version != selectionVersion) return;
-            Permissions = permissions;
-            OwnRepresentative = own;
-            if (initialLoad && !id.HasValue) RepresentativeId ??= own;
-            if (RepresentativeId is { } selectedRepresentative)
-            {
-                var portfolio = await Access.Portfolio(selectedRepresentative, null, lifetime.Token);
-                if (version != selectionVersion) return;
-                Portfolio = portfolio;
-                StateHasChanged();
-                var catalogues = await Access.PortfolioCatalogues(portfolio.Companies.Keys, lifetime.Token);
-                if (version != selectionVersion) return;
-                Observation = AuthorizedObservation.ForPortfolio(catalogues, [], permissions);
-                Cards = Observation.Cards;
-                StateHasChanged();
-            }
-            else id = Permissions.SelectContext(id);
-            Context = id;
-            if (Permissions.SingleContext.HasValue) { ClientName = id!.Value.ToString("D"); WriteUrl(); }
-            if (!Permissions.Manager && Tab == "settings") Tab = "board";
-            var cards = id.HasValue ? await Access.Cards(id, lifetime.Token) : [];
-            if (version != selectionVersion) return;
-            PortalCards = cards; if (!RepresentativeId.HasValue) Cards = cards;
-            AuthorizationChecked = DateTimeOffset.UtcNow;
-            if (id is { } selected)
-            {
-                Observation = AuthorizedObservation.ForCustomer(cards, [], Permissions, selected);
-                StateHasChanged();
-            }
-            try
-            {
-                var supervisor = Permissions.Manager || Permissions.MonitorContexts.Count > 0 ? await Access.Supervisor(lifetime.Token) : null;
-                if (version != selectionVersion) return;
-                Supervisor = supervisor;
-            }
-            catch (Exception e) when (e is not OperationCanceledException)
-            { SupervisorFailure = Diagnostics.Report(e, "supervisor-extension-read"); }
-            if (version == selectionVersion) await RefreshObservation(version);
-        }
-        catch (Exception e)
-        {
-            if (version == selectionVersion)
-            {
-                // Read the permissions before they are cleared: a valid session asking for a foreign company.
-                var granted = Permissions;
-                ClearAuthorizedState(); Failure = Diagnostics.Report(e, "live-observation"); Error = ErrorText(e);
-                if (e is UnauthorizedAccessException && id is { } requested && requested != Guid.Empty && granted.PanelAllowed && !granted.CanRead(requested))
-                { DeniedContext = requested; DeniedGrants = granted; }
-            }
-        }
-        finally { if (version == selectionVersion) Busy = QueueLoading = false; }
+        return Session.Select(id, title, representative, initialLoad, Demo ? () => LoadPreview(id, representative) : null);
     }
     private Task Reload() => SelectClient(Context, ClientName, representative: RepresentativeId);
     private Task ClearCompany() { SearchText = ""; return SelectClient(null, Text["Entire exchange"]); }
@@ -366,23 +277,9 @@ public partial class LiveOperations
         {
             while (await timer.WaitForNextTickAsync(lifetime.Token)) await InvokeAsync(async () =>
             {
-                if (Busy || Demo || Error is not null) return;
-                var version = selectionVersion;
-                try
-                {
-                    var context = Context;
-                    if (context.HasValue && DateTimeOffset.UtcNow - AuthorizationChecked > TimeSpan.FromSeconds(60))
-                    {
-                        var cards = await Access.Cards(context, lifetime.Token);
-                        if (version != selectionVersion) return;
-                        PortalCards = cards; Cards = cards;
-                        AuthorizationChecked = DateTimeOffset.UtcNow;
-                    }
-                    await RefreshObservation(version);
-                    await ReadBoardConfiguration();
-                }
-                catch (Exception e) { if (version == selectionVersion) { ClearAuthorizedState(); Failure = Diagnostics.Report(e, "live-observation"); Error = ErrorText(e); } }
-                if (!Fill) Page = Math.Min(Page, Pages - 1); StateHasChanged();
+                if (Demo || !await Session.Poll(ReadBoardConfiguration)) return;
+                if (!Fill) Page = Math.Min(Page, Pages - 1);
+                StateHasChanged();
             });
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
@@ -410,16 +307,9 @@ public partial class LiveOperations
         if (!await JS.InvokeAsync<bool>("telephonyPanel.openSupport", Support.Payload(request, Text.Language, Dark)))
             Toast.Add(Text["The support chat could not be opened. Sign in again to refresh your request, or contact support on WhatsApp."], SUITone.Warning, 10000);
     }
-    private Guid TargetContext(ObservedResource row) => Context ?? (Guid.TryParse(row.Account, out var id) ? id : Guid.Empty);
-    private void ClearAuthorizedState()
-    {
-        inventoryTiles = null; Rows = []; Cards = []; PortalCards = []; Observation = new(); QueueSamples = []; InboundError = null; ObservationError = null;
-        Pending = null; HangupPending = null; BoardAction = null; SelectedTileId = null; Connection = null; Supervisor = null;
-        Portfolio = null; OwnRepresentative = null; ContactTile = null; RepresentativeResults = []; demoTiles = [];
-        Permissions = CurrentAuthorization.None; BoardConfiguration = new(); SettingsOpened = false;
-    }
-    private bool CanSuperviseTile(OperatorTile tile) => (Demo && Permissions.Manager) || tile.Rows.Any(row =>
-        Permissions.CanRead(TargetContext(row)) && Permissions.CanMonitor(TargetContext(row)));
+    private ChannelActionScope ActionScope => new(Demo, Demo && !DiagnosticPreview, Connected, Permissions, Context, Supervisor.HasValue, SupervisorFailure is not null, Rows);
+    private Guid TargetContext(ObservedResource row) => ActionScope.ContextOf(row);
+    private bool CanSuperviseTile(OperatorTile tile) => (Demo && Permissions.Manager) || tile.Rows.Any(ActionScope.MaySupervise);
     // Continuous (prefix) supervision follows future calls, so it is offered only where an exclusive
     // prefix exists: a configured rule or the card's own endpoint. Trunks and queues carry several
     // companies' calls and never qualify; their current call stays available as a single channel.
@@ -427,53 +317,14 @@ public partial class LiveOperations
         || PrefixPolicy.For(tile, Context).Length > 0
         || EndpointSupervisionTarget.For(tile, Context, Connected, DateTimeOffset.UtcNow).Length > 0
         || SharedSupervisionPrefix.TargetsFor(tile, Permissions.Manager, Connected).Length > 0;
-    private BoardSupervisionAction? BoardAction;
     private bool DemoEndpointResolution => Demo && Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query)
         .TryGetValue("supervisionpreview", out var scenario) && scenario == "idle";
-    private void PrepareBoardSupervision(BoardSupervisionAction action)
-    { CloseTile(); Pending = null; HangupPending = null; BoardAction = action; }
-    private string? SupervisionBlockReason(ObservedResource row)
-    {
-        if (ActionBusy) return "A supervision request is already in progress.";
-        if (!Supervisor.HasValue) return SupervisorFailure is not null
-            ? "Could not load your supervision extension. Reconnect and refresh to try again."
-            : "Set your preferred extension in the portal to enable supervision.";
-        if (Demo && !DiagnosticPreview) return null;
-        var reason = MonitorActionGuard.BlockReason(row, TargetContext(row), Connected, DateTimeOffset.UtcNow);
-        if (reason is not null) return reason;
-        return Permissions.CanRead(TargetContext(row)) && Permissions.CanMonitor(TargetContext(row)) ? null
-            : "Your account does not have supervision permission for this company.";
-    }
-    private void Prepare(ObservedResource row, TelephonyMonitorActionMode mode)
-    {
-        HangupPending = null; Pending = row; Mode = mode; ActionMessage = null; FocusConfirmation = true;
-    }
-    private void CancelAction() { Pending = null; HangupPending = null; }
-    private async Task Confirm()
-    {
-        if (ActionBusy || Pending is null) return;
-        ActionBusy = true; ActionMessage = null; ActionFailure = null;
-        var target = Pending; Pending = null; HangupPending = null;
-        try
-        {
-            if (Demo) { ActionMessage = Text["Demonstration: confirmation validated. No call was sent."]; Toast.Add(ActionMessage, SUITone.Info, 8000); return; }
-            await Access.Monitor(TargetContext(target), target.Id, Mode, lifetime.Token);
-            ActionMessage = Text["Request accepted by the exchange. Answer your extension. This does not confirm audio is connected yet."];
-            Toast.Add(ActionMessage, SUITone.Success, 10000);
-        }
-        catch (Exception e)
-        {
-            ActionFailure = Diagnostics.Report(e, "channel-supervision");
-            ActionMessage = Text[PanelDiagnostics.SupervisionMessage(e)] + Text[" No automatic retry. If the response was lost, check your extension before retrying."];
-            Toast.Add(ActionMessage, SUITone.Warning, 12000);
-        }
-        finally { ActionBusy = false; }
-    }
+    private void PrepareBoardSupervision(BoardSupervisionAction action) { CloseTile(); Actions.PrepareBoard(action); }
     private string ErrorText(Exception e) => Text[PanelDiagnostics.UserMessage(e)];
     private void SetFilter(string? value) { Filter = value ?? ""; Page = 0; WriteUrl(true); }
     private void SetNode(string value) { Node = value; Page = 0; WriteUrl(); }
-    private void SetStatus(string value) { StatusFilter = value; Page = 0; Pending = null; HangupPending = null; WriteUrl(); }
-    private void SetTab(string value) { Tab = value; Page = 0; Pending = null; HangupPending = null; SettingsOpened |= value == "settings"; WriteUrl(); }
+    private void SetStatus(string value) { StatusFilter = value; Page = 0; Actions.Cancel(); WriteUrl(); }
+    private void SetTab(string value) { Tab = value; Page = 0; Actions.Cancel(); SettingsOpened |= value == "settings"; WriteUrl(); }
     private void Previous() { Page = Math.Max(0, Page - 1); WriteUrl(); }
     private void Next() { Page = Math.Min(Pages - 1, Page + 1); WriteUrl(); }
     public async ValueTask DisposeAsync()

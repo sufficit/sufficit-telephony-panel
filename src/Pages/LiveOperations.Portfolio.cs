@@ -4,9 +4,6 @@ namespace Sufficit.Telephony.Panel.Pages;
 
 public partial class LiveOperations
 {
-    private Guid? RepresentativeId;
-    private Guid? OwnRepresentative;
-    private RepresentativePortfolio? Portfolio;
     private string RepresentativeSearch = "";
     private bool RepresentativeSearched;
     private (Guid Id, string Title, int Total)[] RepresentativeResults = [];
@@ -17,22 +14,22 @@ public partial class LiveOperations
     private async Task SearchRepresentatives()
     {
         if (Busy || !Permissions.Manager) return;
-        var version = selectionVersion;
-        Busy = true; SearchError = null; RepresentativeSearched = false; RepresentativeResults = [];
+        var version = Session.Version;
+        Session.Busy = true; SearchError = null; RepresentativeSearched = false; RepresentativeResults = [];
         try
         {
             var results = Demo ? [(CustomerAccessPreview.First, "Rede demonstração", 1)]
                 : await Access.Representatives(RepresentativeSearch, lifetime.Token);
-            if (version != selectionVersion) return;
+            if (version != Session.Version) return;
             RepresentativeResults = results;
             RepresentativeSearched = true;
         }
         catch (Exception e)
         {
-            if (version != selectionVersion) return;
+            if (version != Session.Version) return;
             SearchFailure = Diagnostics.Report(e, "representative-search"); SearchError = ErrorText(e);
         }
-        finally { if (version == selectionVersion) Busy = false; }
+        finally { if (version == Session.Version) Session.Busy = false; }
     }
 
     private Task SelectRepresentative(Guid id)
@@ -48,8 +45,8 @@ public partial class LiveOperations
         if (!Demo || id != CustomerAccessPreview.First || !Permissions.Manager && id != OwnRepresentative)
             throw new UnauthorizedAccessException();
         var child = CustomerAccessPreview.Second;
-        Portfolio = new(id, new() { [id] = "Rede demonstração", [child] = "Empresa representada" }, Permissions.Manager);
-        Portfolio.Check(Permissions);
+        Session.Portfolio = new(id, new() { [id] = "Rede demonstração", [child] = "Empresa representada" }, Permissions.Manager);
+        Session.Portfolio.Check(Permissions);
         EventsPanelCardInfo Peer(int number) => new() { Label = $"Ramal {number}", Kind = EventsPanelCardKind.PEER, Channels = [$"^SIP/{number}"] };
         var endpoint = Guid.Parse("33333333-3333-7333-8333-333333333333");
         var catalogues = new Dictionary<Guid, EventsPanelCardInfo[]>
@@ -61,8 +58,8 @@ public partial class LiveOperations
         };
         var now = DateTimeOffset.UtcNow;
         var discovered = new ObservedResource("found", "pbx", "peer", "SIP/999", "available", null, null, child.ToString("N"), now, now, new Dictionary<string,string>());
-        Observation = AuthorizedObservation.ForPortfolio(catalogues, [discovered], Permissions);
+        Session.Observation = AuthorizedObservation.ForPortfolio(catalogues, [discovered], Permissions);
         Observation.AddLegacySip(new(now.ToUnixTimeSeconds(), [new(id, endpoint, "0004756001", "Unmonitored")]), null, [], now);
-        Cards = Observation.Cards; Rows = Observation.Rows;
+        Session.Cards = Observation.Cards; Session.Rows = Observation.Rows;
     }
 }

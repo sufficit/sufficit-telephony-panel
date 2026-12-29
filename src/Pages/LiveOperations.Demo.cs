@@ -19,13 +19,24 @@ namespace Sufficit.Telephony.Panel.Pages;
 public partial class LiveOperations
 {
     private bool DemoQueueCoverageIncomplete;
+    /// <summary>Fills the session instead of reading it; a refusal thrown here is shown like a real one.</summary>
+    private void LoadPreview(Guid? id, Guid? representative)
+    {
+        Session.Permissions = CustomerAccessPreview.Read(Navigation.Uri);
+        if (!Permissions.GlobalPanel && Permissions.PanelContexts.Count > 1) Session.OwnRepresentative = CustomerAccessPreview.First;
+        if (representative.HasValue) { LoadPortfolioPreview(representative.Value); return; }
+        Session.Context = Permissions.SelectContext(id);
+        if (Permissions.SingleContext.HasValue) Session.ClientName = Context!.Value.ToString("D");
+        AccessResolved();
+        LoadDemo();
+    }
     private void LoadDemo()
     {
-        Cards = [new() { Label = "Hugo · atendimento", Kind = EventsPanelCardKind.PEER, Channels = ["PJSIP/6007"] }, new() { Label = "Recepção", Kind = EventsPanelCardKind.PEER, Channels = ["PJSIP/1001"] }, new() { Label = "Comercial", Kind = EventsPanelCardKind.PEER, Channels = ["PJSIP/1002"] }, new() { Label = "Operadora · saída", Kind = EventsPanelCardKind.TRUNK, Channels = ["PJSIP/trunk-demo"] }, new() { Label = "Atendimento geral", Kind = EventsPanelCardKind.QUEUE, Channels = ["fila-demo"] }];
+        Session.Cards = [new() { Label = "Hugo · atendimento", Kind = EventsPanelCardKind.PEER, Channels = ["PJSIP/6007"] }, new() { Label = "Recepção", Kind = EventsPanelCardKind.PEER, Channels = ["PJSIP/1001"] }, new() { Label = "Comercial", Kind = EventsPanelCardKind.PEER, Channels = ["PJSIP/1002"] }, new() { Label = "Operadora · saída", Kind = EventsPanelCardKind.TRUNK, Channels = ["PJSIP/trunk-demo"] }, new() { Label = "Atendimento geral", Kind = EventsPanelCardKind.QUEUE, Channels = ["fila-demo"] }];
         Cards[0].Channels.Add("^PJSIP/22222222222272228222222222222222");
         var now = DateTimeOffset.UtcNow;
         var tenant = Guid.Parse("11111111-1111-7111-8111-111111111111");
-        Rows = [new("demo-call", "eveo-voip", "call", "PJSIP/6007-000000ab", "Up", "Cliente demonstração", "6007", tenant.ToString("N"), now.AddMinutes(-3), now, new Dictionary<string,string> { ["linkedid"] = "demo-linked-1" }),
+        Session.Rows = [new("demo-call", "eveo-voip", "call", "PJSIP/6007-000000ab", "Up", "Cliente demonstração", "6007", tenant.ToString("N"), now.AddMinutes(-3), now, new Dictionary<string,string> { ["linkedid"] = "demo-linked-1" }),
             new("demo-local-1", "eveo-voip", "call", "Local/6007@from-queue-0001;1", "Down", "Cliente demonstração", "6007", tenant.ToString("N"), now.AddMinutes(-3), now, new Dictionary<string,string> { ["linkedid"] = "demo-linked-1" }),
             new("demo-local-2", "eveo-voip", "call", "Local/6007@from-queue-0001;2", "Ring", "Cliente demonstração", "6007", tenant.ToString("N"), now.AddMinutes(-3), now, new Dictionary<string,string> { ["linkedid"] = "demo-linked-1" }),
             new("demo-uncorrelated", "google-voip", "call", "SIP/exemplo-sem-correlacao-000000cd", "Down", "Origem não informada", "", null, now.AddMinutes(-1), now, new Dictionary<string,string>()),
@@ -42,30 +53,30 @@ public partial class LiveOperations
             var state = motionState.ToString() switch { "dialing" => "Ring", "ringing" => "Ringing", "answered" => "Up", "idle" => null, _ => "Up" };
             // Keep a trunk in the same state to prove that only extensions animate.
             if (state is not null)
-                Rows = Rows.Append(new ObservedResource("demo-trunk-call", "google-voip", "call", "PJSIP/trunk-demo-000000aa", state,
+                Session.Rows = Rows.Append(new ObservedResource("demo-trunk-call", "google-voip", "call", "PJSIP/trunk-demo-000000aa", state,
                     "", "", tenant.ToString("N"), now, now, new Dictionary<string, string>())).ToArray();
-            Rows = Rows.Where(row => row.Id != "demo-call" || state is not null)
+            Session.Rows = Rows.Where(row => row.Id != "demo-call" || state is not null)
                 .Select(row => row.Id == "demo-call" ? row with { State = state! } : row).ToArray();
         }
         if (demoQuery.TryGetValue("ringbackpreview", out var ringbackState))
         {
             // Card patterns are regular expressions. Do not match the originating PJSIP/6007 leg.
-            Cards = Cards.Append(new EventsPanelCardInfo { Label = "6007 · destino", Kind = EventsPanelCardKind.PEER, Channels = ["^SIP/6007"] }).ToArray();
-            Rows = Rows.Select(row => row.Id == "demo-call" ? row with { State = ringbackState == "answered" ? "Up" : "Ring" } : row).ToArray();
+            Session.Cards = Cards.Append(new EventsPanelCardInfo { Label = "6007 · destino", Kind = EventsPanelCardKind.PEER, Channels = ["^SIP/6007"] }).ToArray();
+            Session.Rows = Rows.Select(row => row.Id == "demo-call" ? row with { State = ringbackState == "answered" ? "Up" : "Ring" } : row).ToArray();
             if (ringbackState != "removed")
-                Rows = Rows.Append(new ObservedResource("demo-ringback-destination", "eveo-voip", "call", "SIP/6007-000000aa",
+                Session.Rows = Rows.Append(new ObservedResource("demo-ringback-destination", "eveo-voip", "call", "SIP/6007-000000aa",
                     ringbackState == "ringing" ? "Ringing" : ringbackState == "answered" ? "Up" : "Down",
                     "Cliente demonstração", "6007", tenant.ToString("N"), now, now,
                     new Dictionary<string, string> { ["linkedid"] = "demo-linked-1" })).ToArray();
         }
         if (demoQuery.TryGetValue("dialfailurepreview", out var failureState))
         {
-            Rows = Rows.Where(row => row.Id != "demo-call" || failureState == "new-attempt")
+            Session.Rows = Rows.Where(row => row.Id != "demo-call" || failureState == "new-attempt")
                 .Select(row => row.Id == "demo-hugo" ? row with { Peer = row.Peer! with { Device = "1" } } : row).ToArray();
             if (failureState != "normal")
             {
                 var occurred = failureState == "expired" ? now.AddSeconds(-11) : now;
-                Rows = Rows.Append(new ObservedResource("demo-failure", "eveo-voip", "call-result", "PJSIP/6007",
+                Session.Rows = Rows.Append(new ObservedResource("demo-failure", "eveo-voip", "call-result", "PJSIP/6007",
                     failureState == "no-route" ? "3" : failureState == "immediate" ? "attempt-ended" : "28", null,
                     failureState == "missing-data" ? "" : "001234", tenant.ToString("N"), occurred, occurred,
                     failureState == "missing-data" ? new Dictionary<string, string>()
@@ -73,29 +84,29 @@ public partial class LiveOperations
             }
         }
         if (demoQuery.TryGetValue("presencepreview", out var presenceValue) && presenceValue.ToString() is { } presenceState)
-            Rows = Rows.Where(row => row.Id != "demo-call" && !(row.Kind == "call" && RecentDialFailure.Endpoint(row.Key) == "PJSIP/6007")).Append(
+            Session.Rows = Rows.Where(row => row.Id != "demo-call" && !(row.Kind == "call" && RecentDialFailure.Endpoint(row.Key) == "PJSIP/6007")).Append(
                 new ObservedResource("demo-presence", "eveo-voip", ExtensionPresenceState.Kind, "6007", presenceState == "busy" ? "away" : presenceState, null, null, null,
                     now.AddMinutes(-5), now.AddMinutes(-5), presenceState is "away" or "busy"
                         ? new Dictionary<string, string> { ["message"] = "Almoço, volto 14h", ["subtype"] = presenceState == "busy" ? "busy" : "" }
                         : new Dictionary<string, string>())).ToArray();
         if (demoQuery.TryGetValue("refusalpreview", out var refusalLevel) && refusalLevel == "confirmed")
-            Rows = Rows.Append(new ObservedResource("demo-dnd", "eveo-voip", ConfirmedDoNotDisturb.Kind, "6007", "on", null, null, null,
+            Session.Rows = Rows.Append(new ObservedResource("demo-dnd", "eveo-voip", ConfirmedDoNotDisturb.Kind, "6007", "on", null, null, null,
                 now.AddMinutes(-30), now.AddMinutes(-30), new Dictionary<string, string> { ["source"] = "devstate" })).ToArray();
         if (demoQuery.ContainsKey("refusalpreview"))
         {
             // Extension refusing calls while free (Do not disturb on the phone).
-            Rows = Rows.Where(row => row.Id != "demo-call" && !(row.Kind == "call" && RecentDialFailure.Endpoint(row.Key) == "PJSIP/6007")).Append(
+            Session.Rows = Rows.Where(row => row.Id != "demo-call" && !(row.Kind == "call" && RecentDialFailure.Endpoint(row.Key) == "PJSIP/6007")).Append(
                 new ObservedResource("demo-refusal", "eveo-voip", RecentCallRefusal.Kind, "PJSIP/6007", RecentCallRefusal.State, null, null,
                     tenant.ToString("N"), now.AddMinutes(-3), now.AddSeconds(-4),
                     new Dictionary<string, string> { ["cause"] = "17", ["count"] = "42" })).ToArray();
         }
         if (demoQuery.ContainsKey("numberpreview"))
-            Rows = Rows.Select(row => row.Kind is "call" or "waiting"
+            Session.Rows = Rows.Select(row => row.Kind is "call" or "waiting"
                 ? row with { Caller = demoQuery["numberpreview"] == "e164" ? "552140627711" : "5508000000697", Destination = demoQuery["numberpreview"] == "e164" ? "5511999999999" : "+5508000000697" } : row).ToArray();
         if (demoQuery.TryGetValue("supervisionpreview", out var supervisionScenario) && supervisionScenario == "multiple")
-            Rows = Rows.Append(Rows[0] with { Id = "demo-second-call", Key = "PJSIP/6007-000000ef" }).ToArray();
-        if (DemoEndpointResolution) Rows = Rows.Where(row => row.Kind is not ("call" or "waiting")).ToArray();
-        Cards = Cards.Concat(new EventsPanelCardInfo[] {
+            Session.Rows = Rows.Append(Rows[0] with { Id = "demo-second-call", Key = "PJSIP/6007-000000ef" }).ToArray();
+        if (DemoEndpointResolution) Session.Rows = Rows.Where(row => row.Kind is not ("call" or "waiting")).ToArray();
+        Session.Cards = Cards.Concat(new EventsPanelCardInfo[] {
             new() { Label = "DID · 551140001234 · Recepção", Kind = EventsPanelCardKind.TRUNK, Channels = [$"entry:did:{tenant:N}:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:configured"] },
             new() { Label = "DID · 551140005678 · Linha antiga", Kind = EventsPanelCardKind.TRUNK, Channels = [$"entry:did:{tenant:N}:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:expired"] },
             new() { Label = "WhatsApp · +5511999991234 · Comercial", Kind = EventsPanelCardKind.TRUNK, Channels = [$"entry:whatsapp:{tenant:N}:{new string('c', 64)}:disabled"] }
@@ -104,7 +115,7 @@ public partial class LiveOperations
         {
             var legacyCard = Cards.Single(c => c.Kind == EventsPanelCardKind.QUEUE);
             legacyCard.Label = "0000006500"; legacyCard.Channels = ["0000006500"];
-            Rows = Rows.Select(row => row.Details.GetValueOrDefault("queue") == "fila-demo"
+            Session.Rows = Rows.Select(row => row.Details.GetValueOrDefault("queue") == "fila-demo"
                 ? row with { Details = new Dictionary<string, string>(row.Details) { ["queue"] = "0000006500" } } : row).ToArray();
         }
         if (demoQuery.ContainsKey("contactlimitpreview"))
@@ -116,8 +127,8 @@ public partial class LiveOperations
                 new(tenant, Guid.Parse("44444444-4444-7444-8444-444444444444"), "6002", "6002 · Comercial", "eveo-alpha", now, expiry, null, null) { Capacity = new(4, 5, expiry) },
                 new(tenant, Guid.Parse("55555555-5555-7555-8555-555555555555"), "6003", "6003 · Atendimento", "eveo", now, expiry, null, null) { Capacity = new(1, 1, expiry, ReplacesExisting: true), WebRtc = true }
             ];
-            Cards = EndpointRegistration.Attach(Cards, registrations);
-            Rows = EndpointRegistration.Merge(Rows, registrations, now);
+            Session.Cards = EndpointRegistration.Attach(Cards, registrations);
+            Session.Rows = EndpointRegistration.Merge(Rows, registrations, now);
         }
         var demoObservation = AuthorizedObservation.Create(Cards, Rows, tenant);
         demoTiles = OperatorTile.Create(Cards, demoObservation.ByCard);
@@ -135,29 +146,29 @@ public partial class LiveOperations
                 RegistrationObservedAt = now, ReachabilityObservedAt = now } };
             return new OperatorTile(resource.Id, $"{number} · {new[] { "Atendimento", "Comercial", "Suporte", "Recepção" }[i % 4]}", node, EventsPanelCardKind.PEER, [resource]);
         })).ToArray();
-        Supervisor = (Guid.Parse("22222222-2222-7222-8222-222222222222"), "Hugo · demonstração");
-        Observation = Context is { } context ? AuthorizedObservation.Create(Cards, Rows, context) : AuthorizedObservation.ForManager(Rows);
-        if (!Context.HasValue) Cards = Observation.Cards;
-        Rows = Observation.Rows;
+        Session.Supervisor = (Guid.Parse("22222222-2222-7222-8222-222222222222"), "Hugo · demonstração");
+        Session.Observation = Context is { } context ? AuthorizedObservation.Create(Cards, Rows, context) : AuthorizedObservation.ForManager(Rows);
+        if (!Context.HasValue) Session.Cards = Observation.Cards;
+        Session.Rows = Observation.Rows;
         if (DiagnosticPreview)
         {
             var seed = Rows.First(r => r.Kind == "call");
-            Rows = [seed, seed with { Id = "missing-context", Account = null },
+            Session.Rows = [seed, seed with { Id = "missing-context", Account = null },
                 seed with { Id = "local-channel", Key = "Local/6007@demo-000000ab;1" },
                 // Answered 20 minutes ago with no further events: must stay supervisable.
                 seed with { Id = "answered-channel", Key = "PJSIP/6008-000000ac", Updated = now.AddMinutes(-20) }];
-            Error = Text["Could not query the telephony service. Try refreshing; if it persists, check the connection and permissions."];
-            Failure = new("demo-error-reference", now, "FileNotFoundException");
-            QueueError = Text["Some QUEUE sources are unavailable. Queue activity is shown only with current controller data."];
+            Session.Error = Text["Could not query the telephony service. Try refreshing; if it persists, check the connection and permissions."];
+            Session.Failure = new("demo-error-reference", now, "FileNotFoundException");
+            Session.QueueError = Text["Some QUEUE sources are unavailable. Queue activity is shown only with current controller data."];
             var scope = Guid.Parse("11111111-1111-7111-8111-111111111111");
-            QueueSamples = [new("google-voip", scope, new(scope.ToString("N"), Guid.NewGuid().ToString("N"), default, false, false, []), true),
+            Session.QueueSamples = [new("google-voip", scope, new(scope.ToString("N"), Guid.NewGuid().ToString("N"), default, false, false, []), true),
                 new("eveo-voip", scope, new(scope.ToString("N"), Guid.NewGuid().ToString("N"), now, true, false, []), true)];
         }
         if (demoQuery.GetValueOrDefault("sessionpreview") == "expired")
         {
-            ClearAuthorizedState();
-            Error = ErrorText(new UnauthorizedAccessException());
-            Failure = new("demo-session-expired", now, nameof(UnauthorizedAccessException));
+            Session.Clear();
+            Session.Error = ErrorText(new UnauthorizedAccessException());
+            Session.Failure = new("demo-session-expired", now, nameof(UnauthorizedAccessException));
         }
         LoadQueueDemo();
         if (demoQuery.ContainsKey("trunkpreview") && (Context is null || Context == tenant))
@@ -167,9 +178,9 @@ public partial class LiveOperations
                     tenant.ToString("N"),now.AddSeconds(-40),now,new Dictionary<string,string>{["uniqueid"]="1234567890."+(100+index),["linkedid"]="trunk-demo-"+node});
                 return new OperatorTile("trunk-demo|"+node,"Fornecedor demonstração",node,EventsPanelCardKind.TRUNK,[row]){Keys=["SIP/provider"]};
             }).ToArray();
-            demoTiles=demoTiles.Concat(replicas).ToArray();Rows=Rows.Concat(replicas.SelectMany(t=>t.Rows)).ToArray();
+            demoTiles=demoTiles.Concat(replicas).ToArray();Session.Rows=Rows.Concat(replicas.SelectMany(t=>t.Rows)).ToArray();
         }
-        Rows=Rows.Select((r,index)=>r.Kind=="call" && string.IsNullOrWhiteSpace(r.Details.GetValueOrDefault("uniqueid"))
+        Session.Rows=Rows.Select((r,index)=>r.Kind=="call" && string.IsNullOrWhiteSpace(r.Details.GetValueOrDefault("uniqueid"))
             ? r with {Details=new Dictionary<string,string>(r.Details){["uniqueid"]="1234567890."+index}} : r).ToArray();
         DemoQueueCoverageIncomplete = demoQuery.GetValueOrDefault("queuesummarypreview") == "partial";
         if (DemoQueueCoverageIncomplete && demoTiles.FirstOrDefault(t => t.Queue is not null) is { } nativeQueue)
@@ -182,7 +193,7 @@ public partial class LiveOperations
                     ["uniqueid"] = "queue-demo-replica", ["linkedid"] = "queue-demo-replica"
                 } : r.Details
             }).ToArray();
-            Rows = Rows.Concat(Rows.Where(r => r.Kind == "call" && r.Node == nativeQueue.Node
+            Session.Rows = Rows.Concat(Rows.Where(r => r.Kind == "call" && r.Node == nativeQueue.Node
                 && r.Details.GetValueOrDefault("uniqueid") == "queue-demo-1").Select(r => r with {
                     Id = r.Id + "-replica", Node = "apoint-voip", Caller = "6008", Key = "SIP/0000006008-000000ee",
                     Details = new Dictionary<string,string>(r.Details) { ["uniqueid"] = "queue-demo-replica", ["linkedid"] = "queue-demo-replica" }
@@ -219,7 +230,7 @@ public partial class LiveOperations
             : AuthorizedObservation.ForManager(ended ? [] : [channel]);
         fixture.AddQueue(projection);
         demoTiles = demoTiles.Concat(OperatorTile.Create(fixture.Cards, fixture.ByCard)).ToArray();
-        Cards = Cards.Concat(fixture.Cards).ToArray();
-        Rows = Rows.Concat(fixture.Rows).ToArray();
+        Session.Cards = Cards.Concat(fixture.Cards).ToArray();
+        Session.Rows = Rows.Concat(fixture.Rows).ToArray();
     }
 }

@@ -4,6 +4,7 @@
 @using Sufficit.Telephony.Monitor
 @using Sufficit.Identity.Authorization
 @inject PanelDiagnostics Diagnostics
+@inject TimeProvider Clock
 @inject OperationsAccess Access
 @inject QueueBoardAccess QueueAccess
 @inject IWebHostEnvironment Environment
@@ -151,9 +152,9 @@ else
         }
         @if (Tab is "calls" or "channels") { <p class="muted section-hint">@(Supervisor is { } supervisor ? Text.Format("Your supervision extension: {0}.", supervisor.Title) : Text[SupervisorFailure is not null ? "Could not load your supervision extension. Reconnect and refresh to try again." : "Set your preferred extension in the portal to enable supervision."]) @Text["Select the correct channel to listen or whisper. Actions require a recent event and verified company association."]</p><ErrorDetails Diagnostic="SupervisorFailure" /> }
         @if (Tab is not ("board" or "settings")) { <div class="live-pagination"><span>@Text.Format("{0} results with current filters", TotalVisible)</span><Pager Total="TotalVisible" Page="Page" PageSize="PageSize" PageChanged="SetBoardPage" /></div> }
-        @if ((Pending is not null || HangupPending is not null) && SelectedTile is null)
+        @if ((Actions.Pending is not null || Actions.HangupPending is not null) && SelectedTile is null)
         {
-            <BoardResourceDialog Title="@(HangupPending is not null ? Text["End this channel?"] : Text.Format("Supervision: {0}", Pending!.Key))" Closed="CancelAction">@ActionConfirmation</BoardResourceDialog>
+            <BoardResourceDialog Title="@(Actions.HangupPending is not null ? Text["End this channel?"] : Text.Format("Supervision: {0}", Actions.Pending!.Key))" Closed="Actions.Cancel">@ActionConfirmation</BoardResourceDialog>
         }
         @ActionResult
         <details class="observation-details"><summary>@Text["Observation limits and timestamps"]</summary><ObservationNote Since="Since" LastEvent="LastEvent" /></details>
@@ -164,34 +165,34 @@ else
 
 @code {
     private RenderFragment ActionConfirmation => @<div>
-        @if (HangupPending is { } ending)
+        @if (Actions.HangupPending is { } ending)
         {
             <section class="monitor-confirm" role="region" aria-labelledby="hangup-confirm-title" tabindex="-1" @ref="Confirmation">
                 <h2 id="hangup-confirm-title">@Text["End this channel?"]</h2>
                 <p><CallNumbers Caller="@ending.Caller" Destination="@ending.Destination" /> · <code>@ending.Key</code> · @ending.Node</p>
                 <p>@Text["This ends only the selected channel immediately and may disconnect its call. This action cannot be undone."]</p>
-                @if (HangupBlockReason(ending) is { } reason) { <p>@Text[reason]</p> }
-                <div class="tools"><SUIButton OnClick="ConfirmHangup" Disabled="@(HangupBlockReason(ending) is not null)" ToneValue="SUITone.Danger">@Text["Confirm and end channel"]</SUIButton><SUIButton OnClick="CancelAction" Disabled="ActionBusy" VariantValue="SUIVariant.Text">@Text["Cancel"]</SUIButton></div>
+                @if (Actions.HangupBlockReason(ending) is { } reason) { <p>@Text[reason]</p> }
+                <div class="tools"><SUIButton OnClick="Actions.ConfirmHangup" Disabled="@(Actions.HangupBlockReason(ending) is not null)" ToneValue="SUITone.Danger">@Text["Confirm and end channel"]</SUIButton><SUIButton OnClick="Actions.Cancel" Disabled="Actions.Busy" VariantValue="SUIVariant.Text">@Text["Cancel"]</SUIButton></div>
             </section>
         }
-        @if (Pending is { } target)
+        @if (Actions.Pending is { } target)
         {
             <section class="monitor-confirm" role="region" aria-labelledby="confirm-title" tabindex="-1" @ref="Confirmation">
-                <h2 id="confirm-title">@(Mode == TelephonyMonitorActionMode.Listen ? Text["Confirm listening"] : Text["Confirm whispering"])</h2>
+                <h2 id="confirm-title">@(Actions.Mode == TelephonyMonitorActionMode.Listen ? Text["Confirm listening"] : Text["Confirm whispering"])</h2>
                 <p>@Text["Customer"] <strong>@(Context.HasValue ? ClientName : target.Account)</strong> · @target.Key · @target.Node</p>
-                <p>@(Mode == TelephonyMonitorActionMode.Listen ? Text["You will hear the call without speaking to its participants."] : Text["You will be able to speak to the agent during monitoring."]) @Text.Format("Your extension {0} will be called. Answer it to begin. Use only with operational authorization.", Supervisor?.Title)</p>
-                <div class="tools"><SUIButton OnClick="Confirm" Disabled="ActionBusy" VariantValue="SUIVariant.Filled">@(ActionBusy ? Text["Sending…"] : Text["Confirm and call my extension"])</SUIButton><SUIButton OnClick="CancelAction" Disabled="ActionBusy" VariantValue="SUIVariant.Text">@Text["Cancel"]</SUIButton></div>
+                <p>@(Actions.Mode == TelephonyMonitorActionMode.Listen ? Text["You will hear the call without speaking to its participants."] : Text["You will be able to speak to the agent during monitoring."]) @Text.Format("Your extension {0} will be called. Answer it to begin. Use only with operational authorization.", Supervisor?.Title)</p>
+                <div class="tools"><SUIButton OnClick="Actions.Confirm" Disabled="Actions.Busy" VariantValue="SUIVariant.Filled">@(Actions.Busy ? Text["Sending…"] : Text["Confirm and call my extension"])</SUIButton><SUIButton OnClick="Actions.Cancel" Disabled="Actions.Busy" VariantValue="SUIVariant.Text">@Text["Cancel"]</SUIButton></div>
             </section>
         }
     </div>;
     // Successful requests are confirmed by toast; only failures stay on the page with their reference.
     private RenderFragment ActionResult => @<div>
-        @if (ActionMessage is not null && ActionFailure is not null) { <SUIAlert ToneValue="SUITone.Warning">@Text.Observed(ActionMessage)<ErrorDetails Diagnostic="ActionFailure" /></SUIAlert> }
+        @if (Actions.Message is not null && Actions.Failure is not null) { <SUIAlert ToneValue="SUITone.Warning">@Text.Observed(Actions.Message)<ErrorDetails Diagnostic="Actions.Failure" /></SUIAlert> }
     </div>;
     [Parameter] public bool Dark { get; set; }
     [Parameter] public EventCallback ThemeChanged { get; set; }
     private RenderFragment ScopePickers => @<div class="scope-pickers">
-        @if (!Permissions.SingleContext.HasValue) { <ContextPicker Companies="Portfolio?.Companies" Permissions="Permissions" Context="Context" ClientName="@ClientName" Busy="Busy" ClearDisabled="ActionBusy" @bind-SearchText="SearchText" Searched="Searched" Clients="Clients" Search="Search" Select="@(c => SelectClient(c.Id, c.Title))" Clear="ClearCompany" /> }
+        @if (!Permissions.SingleContext.HasValue) { <ContextPicker Companies="Portfolio?.Companies" Permissions="Permissions" Context="Context" ClientName="@ClientName" Busy="Busy" ClearDisabled="Actions.Busy" @bind-SearchText="SearchText" Searched="Searched" Clients="Clients" Search="Search" Select="@(c => SelectClient(c.Id, c.Title))" Clear="ClearCompany" /> }
         @if (Permissions.Manager || OwnRepresentative.HasValue)
         {
             <details class="representative-filter" open="@(RepresentativeSearched || Portfolio is not null)">
@@ -267,9 +268,9 @@ else
             @DedicatedOptions
             @if (Busy && RepresentativeId.HasValue) { <SUIProgressLinear Indeterminate="true" aria-label="@Text["Checking permissions and resources"]" /> }
             <OperatorBoard Scope="@((Context, RepresentativeId, Filter, Node, StatusFilter, OnlyObservedChannels, string.Join(",", TextKinds)))" Portfolio="Portfolio" CanEndChannels="Permissions.Manager" SortQueuesByUtilization="@(Permissions.Manager && !Context.HasValue)" QueueLoading="QueueLoading" QueueCoverageIncomplete="QueueCoverageIncomplete" Compact="true" HeaderTools="FilterTrigger" Tiles="VisibleTiles" Central="@(!Context.HasValue && !RepresentativeId.HasValue && !Demo)" Selected="SelectedTileId" Select="SelectTile" Supervise="PrepareBoardSupervision" CanSupervise="CanSuperviseTile" CanContinuous="CanSuperviseContinuously" Page="Page" PageChanged="SetBoardPage" />
-            @if (BoardAction is { } action)
+            @if (Actions.Board is { } action)
             {
-                <BoardSupervisionDialog @key="action" Request="action" Context="Context" Connected="Connected" Demo="Demo" DemoEndpointResolution="DemoEndpointResolution" Supervisor="Supervisor" SupervisorFailure="SupervisorFailure" Manager="Permissions.Manager" Closed="() => BoardAction = null" Support="@(Support.Enabled ? EventCallback.Factory.Create(this, () => OpenBoardSupport(action.Tile)) : default)" />
+                <BoardSupervisionDialog @key="action" Request="action" Context="Context" Connected="Connected" Demo="Demo" DemoEndpointResolution="DemoEndpointResolution" Supervisor="Supervisor" SupervisorFailure="SupervisorFailure" Manager="Permissions.Manager" Closed="() => Actions.CloseBoard()" Support="@(Support.Enabled ? EventCallback.Factory.Create(this, () => OpenBoardSupport(action.Tile)) : default)" />
             }
             @if (SelectedTile is { } tile)
             {
@@ -361,6 +362,6 @@ else
             </div>
         }
         </header>;
-    private RenderFragment RenderChannels(ObservedResource[] channels) => @<ChannelTable Channels="channels" CanHangup="Permissions.Manager" HangupBlockReason="HangupBlockReason" Hangup="PrepareHangup" Label="LabelFor" BlockReason="SupervisionBlockReason" Prepare="@(a => Prepare(a.Channel, a.Mode))" Support="@(Support.Enabled ? EventCallback.Factory.Create<(ObservedResource Channel, string Reason)>(this, OpenSupport) : default)" />;
+    private RenderFragment RenderChannels(ObservedResource[] channels) => @<ChannelTable Channels="channels" CanHangup="Permissions.Manager" HangupBlockReason="Actions.HangupBlockReason" Hangup="Actions.PrepareHangup" Label="LabelFor" BlockReason="Actions.SupervisionBlockReason" Prepare="@(a => Actions.Prepare(a.Channel, a.Mode))" Support="@(Support.Enabled ? EventCallback.Factory.Create<(ObservedResource Channel, string Reason)>(this, OpenSupport) : default)" />;
     [Parameter] public bool Preview { get; set; }
 }
