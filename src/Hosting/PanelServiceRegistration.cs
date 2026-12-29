@@ -61,6 +61,7 @@ public static class PanelServiceRegistration
         source.AddScoped<QueueBoardAccess>();
         source.AddSingleton<ControllerQueueDistribution>();
         source.AddScoped<QueueDistributionAccess>();
+        source.AddScoped(sp => new ExtensionNamesReader((context, ct) => sp.GetRequiredService<OperationsAccess>().Cards(context, ct), sp.GetRequiredService<TimeProvider>()));
         source.AddSingleton(new SupervisionPrefixPolicy(configuration
             .GetSection("Panel:SupervisionPrefixes").Get<SupervisionPrefixRule[]>() ?? []));
         source.AddSingleton(new BoardRuleStore(configuration["Panel:BoardRulesFile"]

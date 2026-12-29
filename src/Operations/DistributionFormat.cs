@@ -16,8 +16,8 @@ public sealed class DistributionFormat(PanelText Text)
         return elapsed.TotalMinutes < 1 ? Text["just now"] : elapsed.TotalHours < 1 ? Text.Format("{0} min ago", (int)elapsed.TotalMinutes)
             : time.ToLocalTime().ToString("HH:mm");
     }
-    public string Summary(DistributionMember m) => Text.Format("{0}: offered {1} calls, answered {2}, not answered {3}, busy {4}, unavailable {5}, others answered {6}",
-        m.Label, m.Offered, m.Answered, m.Missed, m.Busy, m.Unavailable, m.Cancelled);
+    public string Summary(string label, DistributionMember m) => Text.Format("{0}: offered {1} calls, answered {2}, not answered {3}, busy {4}, unavailable {5}, others answered {6}",
+        label, m.Offered, m.Answered, m.Missed, m.Busy, m.Unavailable, m.Cancelled);
     public string Flags(QueueConfigurationMember m) => string.Join(" · ", new[]
     {
         Text.Format("penalty {0}", m.Penalty),

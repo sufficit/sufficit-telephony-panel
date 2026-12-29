@@ -26,6 +26,10 @@ public sealed class QueueDistributionSession(IQueueDistributionSource source, Ca
     public QueueShiftView[] Shifts { get; private set; } = [];
     /// <summary>Extensions seen in the focused queue, members and attempts.</summary>
     public string[] Extensions { get; private set; } = [];
+    /// <summary>Names of the focused company's extensions, read by the page.</summary>
+    public ExtensionNames Names { get; set; } = ExtensionNames.Empty;
+    /// <summary>Company whose names are missing on screen; null when every extension already shows its number.</summary>
+    public Guid? NamesOwner => Detail is { Queue.Account: { } owner } && Extensions.Concat(Config?.Members?.Select(m => m.Extension) ?? []).Any(ExtensionNames.IsId) ? owner : null;
     private int commonPrefix;
 
     /// <summary>Reads what the filters ask for. Call <see cref="Rebuild"/> next, with the filters valid by then.</summary>
@@ -54,6 +58,7 @@ public sealed class QueueDistributionSession(IQueueDistributionSource source, Ca
         preview = true;
         Reply = QueueDistributionView.Filter(QueueDistributionFixture.Create(now), filter.Node, filter.Search);
         Shifts = QueueDistributionFixture.Shifts(now);
+        Names = QueueDistributionFixture.Names;
     }
 
     /// <summary>Other filters apply now: nothing of the previous ones may stay on screen while the new read runs.</summary>
@@ -74,10 +79,34 @@ public sealed class QueueDistributionSession(IQueueDistributionSource source, Ca
         commonPrefix = Prefix(Extensions);
     }
 
-    /// <summary>Members of one company usually share a long numbering prefix (0007366001…); chips show only what differs.</summary>
+    /// <summary>
+    /// Number and description of an extension. One missing from the company's catalogue (shared by another company, removed)
+    /// shows the title it has in the queue, or its identifier.
+    /// </summary>
+    public string Name(string member)
+    {
+        var extension = QueueDistributionView.Extension(member);
+        var name = Names[extension];
+        return name != extension ? name
+            : Config?.Members?.FirstOrDefault(m => m.Extension == extension)?.Title is { } title && !string.IsNullOrWhiteSpace(title) ? title : extension;
+    }
+    /// <summary>The name reported with the calls, when there is one, or the known name of the extension.</summary>
+    public string Label(DistributionMember member) => member.Label != member.Extension ? member.Label : Name(member.Member);
+
+    /// <summary>
+    /// Text of a chip. Members of one company usually share a long numbering prefix (0007366001…): only what differs is shown.
+    /// An identifier becomes the extension number, or its name when the name has no number.
+    /// </summary>
     public string Short(string member)
     {
         var extension = QueueDistributionView.Extension(member);
+        if (ExtensionNames.IsId(extension))
+        {
+            var name = Name(member);
+            if (name == extension) return extension[..8] + "…";
+            var number = new string(name.TakeWhile(char.IsAsciiDigit).ToArray());
+            return number.Length >= 2 ? number : name;
+        }
         // Keep at least four digits so "6004" stays recognisable instead of a lone "4".
         var cut = Math.Min(commonPrefix, extension.Length - 4);
         return cut > 0 ? extension[cut..] : extension;

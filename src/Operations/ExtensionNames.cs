@@ -16,6 +16,9 @@ public sealed class ExtensionNames
         }
     }
 
+    /// <summary>Queue controller queues name an extension by its endpoint id, which nobody recognises.</summary>
+    public static bool IsId(string extension) => Guid.TryParseExact(extension, "N", out _);
+
     /// <summary>The known name, or the value itself: an extension that left the catalogue keeps its identifier.</summary>
     public string this[string extension] => Guid.TryParseExact(extension, "N", out var id) && names.TryGetValue(id, out var name) ? name : extension;
 }

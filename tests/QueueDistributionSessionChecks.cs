@@ -1,3 +1,4 @@
+using Sufficit.Telephony.Panel;
 using Sufficit.Telephony.Panel.Operations;
 using Sufficit.Telephony.Streaming;
 
@@ -47,6 +48,21 @@ static class QueueDistributionSessionChecks
 
         session.SelectedKey = "eveo-voip|" + queueId; await Load(all);
         check(source.ConfigOwner == owner && session.Config?.Title == "Controlled" && session.Shifts.Length == 1, "A controlled queue brings configuration and shifts of its company");
+        check(session.NamesOwner is null, "Numbers need no names");
+        var (reception, shared, removed) = (Guid.NewGuid().ToString("N"), Guid.NewGuid().ToString("N"), Guid.NewGuid().ToString("N"));
+        foreach (var id in new[] { reception, shared, removed })
+        {
+            var member = data.Members[0].Clone(); member.Node = "eveo-voip"; member.Queue = queueId; member.Interface = id; member.Name = ""; member.Account = controlled.Account;
+            data.Members.Add(member);
+        }
+        source.Config = source.Config with { Members = [new(reception, "Old title", 0, false, true, true, false, 0), new(shared, "Partner desk", 0, false, true, true, false, 1)] };
+        await Load(all);
+        string Label(string id) => session.Label(session.Detail!.Members.Single(m => m.Extension == id));
+        check(session.NamesOwner == owner && Label(removed) == removed && session.Short(removed) == removed[..8] + "…", "Identifiers ask for the names of the queue's company");
+        session.Names = new([new() { Kind = EventsPanelCardKind.PEER, Label = "Reception", Channels = ["^SIP/0007366001", "^PJSIP/" + reception] }]);
+        check(Label(reception) == "6001 · Reception" && session.Short(reception) == "6001", "The catalogue names the extension; a chip shows its number");
+        check(Label(shared) == "Partner desk" && session.Short(shared) == "Partner desk", "An extension outside the catalogue shows its title in the queue");
+        check(session.Extensions.Contains(reception), "The page still filters presence by identifier");
         session.SelectedKey = "eveo-voip|gone"; await Load(all);
         check(session is { ActiveKey: "", SelectedKey: "eveo-voip|gone", Config: null, Shifts.Length: 0 }, "A queue without data falls back to the ranking and keeps the choice");
 

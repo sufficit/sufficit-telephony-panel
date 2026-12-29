@@ -49,6 +49,12 @@ const { chromium } = require('playwright');
     await page.locator('.queue-tile').first().waitFor();
     await page.locator('.ranking-row').first().waitFor();
     if (new URL(page.url()).searchParams.has('dqueue')) throw new Error('dqueue must be cleared');
+    // Members identified by endpoint id show number and description; an unknown one keeps the identifier.
+    await page.locator('.ranking-row').nth(1).click();
+    await page.locator('.member-name strong', { hasText: '6009 · Recepção' }).waitFor();
+    if (await page.locator('.member').count() !== 2 || await page.locator('.member-name small').count() !== 0) throw new Error('identifier shown under the name');
+    await page.locator('.filter-clear').click();
+    await page.locator('.queue-tile').first().waitFor();
     // A controller queue tile filters the page; the tile list hides (the chip names the queue).
     await page.locator('.queue-tile').first().click();
     await page.waitForURL(url => url.searchParams.has('queueid'));

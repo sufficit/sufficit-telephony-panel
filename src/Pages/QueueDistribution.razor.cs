@@ -12,6 +12,7 @@ namespace Sufficit.Telephony.Panel.Pages;
 public partial class QueueDistribution : IAsyncDisposable
 {
     [Inject] private QueueDistributionAccess Access { get; set; } = null!;
+    [Inject] private ExtensionNamesReader ExtensionNamesReader { get; set; } = null!;
     [Inject] private IWebHostEnvironment Environment { get; set; } = null!;
     [Inject] private NavigationManager Navigation { get; set; } = null!;
 
@@ -118,6 +119,20 @@ public partial class QueueDistribution : IAsyncDisposable
             if (!Disposed) StateHasChanged();
             if (Pending && !Disposed) _ = InvokeAsync(Refresh);
         }
+        await ReadNames();
+    }
+
+    /// <summary>After the numbers are on screen, so that a slow catalogue never delays them.</summary>
+    private async Task ReadNames()
+    {
+        if (Disposed || Demo || Session.NamesOwner is not { } owner) return;
+        try
+        {
+            var names = await ExtensionNamesReader.Read(owner, Lifetime.Token);
+            if (Disposed || ReferenceEquals(names, Session.Names) || Session.NamesOwner != owner) return;
+            Session.Names = names; StateHasChanged();
+        }
+        catch (Exception) when (Disposed) { }
     }
 
     private void Rebuild()

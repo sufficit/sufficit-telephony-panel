@@ -1,4 +1,6 @@
 @using Sufficit.Telephony.Panel.Operations
+@implements IDisposable
+@inject ExtensionNamesReader NamesReader
 <section class="queue-diagnostics monitor-card" aria-label="@Text["Extension diagnostics"]">
     <div class="monitor-card-head">
         <h2>@Text["Extension presence and registrations"] <span class="count">@Agents.Length</span></h2>
@@ -7,7 +9,7 @@
     <SUITable T="QueueAgentOverview" Items="Agents.Skip(Page*30).Take(30)" Dense="true" StackOnMobile="true" ColumnCount="8">
         <HeaderContent><SUITh>@Text["Extension"]</SUITh><SUITh>@Text["Observed state"]</SUITh><SUITh>@Text["Contact IP"]</SUITh><SUITh>@Text["Declared device"]</SUITh><SUITh>@Text["Registration"]</SUITh><SUITh>@Text["Reachability"]</SUITh><SUITh>@Text["Usage"]</SUITh><SUITh>@Text["Diagnostics"]</SUITh></HeaderContent>
         <RowTemplate Context="agent">
-            <SUITd DataLabel="@Text["Extension"]"><code>@agent.Extension</code></SUITd>
+            <SUITd DataLabel="@Text["Extension"]">@if (Names[agent.Extension] is var name && name != agent.Extension) { <span title="@agent.Extension">@name</span> } else { <code>@agent.Extension</code> }</SUITd>
             <SUITd DataLabel="@Text["Observed state"]">@Text[agent.State(DateTimeOffset.UtcNow)]<SUIText Typo="SUITypo.caption">@Time(agent.ObservedAt) · @Math.Max(0,(int)(DateTimeOffset.UtcNow-agent.ObservedAt).TotalSeconds) s</SUIText>
                 @if (agent.Observations.Any(o => !o.Fresh || !o.Agent.Fresh(DateTimeOffset.UtcNow))) { <SUIText Typo="SUITypo.caption">@Text["Includes historical readings"]</SUIText> }
                 @if (agent.UnwatchedNodes.Length > 0)
@@ -49,6 +51,16 @@
     [Parameter] public QueueAgentOverview[] Agents { get; set; } = [];
     private int Page;
     protected override void OnParametersSet() { Page=Math.Min(Page,Math.Max(0,(Agents.Length-1)/30)); Expanded.IntersectWith(Agents.Skip(Page*30).Take(30).Select(a=>a.Key)); }
+    private ExtensionNames Names = ExtensionNames.Empty;
+    private readonly CancellationTokenSource lifetime = new();
+    /// <summary>Only for the extensions of one company: the view of every company would read hundreds of catalogues.</summary>
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Agents.Any(a => ExtensionNames.IsId(a.Extension)) || Agents.Select(a => a.ContextId).Distinct().Take(2).ToArray() is not [var company]) return;
+        try { Names = await NamesReader.Read(company, lifetime.Token); }
+        catch (Exception) when (lifetime.IsCancellationRequested) { }
+    }
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
     private string Evidence(QueueAgentOverview agent,Func<QueueAgentPresence,bool?> select)
     {
         var values=agent.Observations.Where(o=>o.Fresh && o.Agent.Fresh(DateTimeOffset.UtcNow)).Select(o=>select(o.Agent)).Distinct().ToArray();

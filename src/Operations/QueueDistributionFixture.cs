@@ -7,6 +7,9 @@ public static class QueueDistributionFixture
 {
     public static readonly Guid Context = Guid.Parse("11111111-1111-4111-8111-111111111111");
 
+    private const string Described = "5d0c7f1e2b3a4c5d8e9f0a1b2c3d4e5f", Unlisted = "be11c21a504d4eb3a859bbecc4c3f1c9";
+    public static readonly ExtensionNames Names = new([new() { Kind = EventsPanelCardKind.PEER, Label = "Recepção", Channels = ["^SIP/0007366009", "^PJSIP/" + Described] }]);
+
     public static DistributionReply Create(DateTimeOffset now)
     {
         var account = Context.ToString("N");
@@ -44,6 +47,14 @@ public static class QueueDistributionFixture
             stat.Busy.AddRange(Hours(i => m.Ext == "6008" ? Load(i) / 3 : 0));
             stat.RingSeconds.AddRange(Hours(i => (Answered(i) + Missed(i)) * (m.Miss > .3 ? 13 : 6)));
             stat.TalkSeconds.AddRange(Hours(i => Answered(i) * 185));
+            reply.Members.Add(stat);
+        }
+        // The second queue names its members by endpoint id, like the Queue controller does.
+        foreach (var (id, answers) in new[] { (Described, 3), (Unlisted, 1) })
+        {
+            var stat = new MemberStat { Node = "google-voip", Queue = "0007366501", Account = account, Interface = id };
+            stat.Offered.AddRange(Hours(_ => 3)); stat.Answered.AddRange(Hours(_ => answers));
+            foreach (var list in new[] { stat.Missed, stat.Unavailable, stat.Busy, stat.RingSeconds, stat.TalkSeconds }) list.AddRange(Hours(_ => 0));
             reply.Members.Add(stat);
         }
         string[] callers = ["21987651234", "21999012345", "1133224455", "21976543210", "4733221100"];

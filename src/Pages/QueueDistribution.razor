@@ -108,7 +108,7 @@
                         <span class="now-call-who"><b>@(call.Caller.Length > 0 ? call.Caller : Text["Unknown number"])</b> · @Text["waiting"] @Duration((long)(DateTimeOffset.UtcNow - call.EnteredAt).TotalSeconds)</span>
                         <span class="attempts">
                             @foreach (var attempt in call.Attempts)
-                            { <span class="attempt @OutcomeTone(attempt.Outcome) @(attempt.Outcome == "ringing" ? "ringing" : "")" title="@($"{(attempt.Name.Length > 0 ? attempt.Name : QueueDistributionView.Extension(attempt.Member))} · {Text[AttemptOutcome(attempt.Outcome)]}{(attempt.Cycles > 1 ? " · " + Text.Format("rung {0} times", attempt.Cycles) : "")}")">@Session.Short(attempt.Member)</span> }
+                            { <span class="attempt @OutcomeTone(attempt.Outcome) @(attempt.Outcome == "ringing" ? "ringing" : "")" title="@($"{(attempt.Name.Length > 0 ? attempt.Name : Session.Name(attempt.Member))} · {Text[AttemptOutcome(attempt.Outcome)]}{(attempt.Cycles > 1 ? " · " + Text.Format("rung {0} times", attempt.Cycles) : "")}")">@Session.Short(attempt.Member)</span> }
                             @if (call.Attempts.Length == 0) { <span class="muted">@Text["not offered to any extension yet"]</span> }
                         </span>
                     </div>
@@ -143,7 +143,7 @@
                             { <span class="@(view.ShownDate == d.Date ? "today" : "")" style="height:@Css(100.0 * d.Entered / maxDay)%" title="@($"{d.Date:dd/MM} · {d.Entered} {Text["received"]} · {d.Answered} {Text["answered"]}")"></span> }
                         </div>
                         @if (view.TopExtensions.Length > 0)
-                        { <footer class="muted">@Text["Most answered (7 days)"]: @string.Join(" · ", view.TopExtensions.Select(e => $"{QueueDistributionView.Extension(e.Extension)} ({e.Answered})"))</footer> }
+                        { <footer class="muted">@Text["Most answered (7 days)"]: @string.Join(" · ", view.TopExtensions.Select(e => $"{Session.Short(e.Extension)} ({e.Answered})"))</footer> }
                     </article>
                 }
                 @{ var outside = OutOfShiftCalls.Count(Session.Detail.Calls, Session.Shifts.Select(v => v.Shift).ToArray()); }
@@ -213,13 +213,14 @@
                    .Select(a => QueueDistributionView.Extension(a.Member)).ToHashSet(); }
             @foreach (var (member, index) in Session.Detail.Members.Select((m, i) => (m, i)))
             {
+                var label = Session.Label(member);
                 var ringing = ringingNow.Contains(member.Extension);
                 <div class="member @(ringing ? "ringing" : "")" @key="member.Member" style="--i:@index">
-                    <span class="member-avatar @MemberTone(member) @(index < 3 && member.Answered > 0 ? "medal medal-" + (index + 1) : "")" aria-hidden="true">@Initials(member.Label)</span>
-                    <div class="member-name"><strong>@member.Label</strong>@if (member.Label != member.Extension) { <small>@member.Extension</small> }
+                    <span class="member-avatar @MemberTone(member) @(index < 3 && member.Answered > 0 ? "medal medal-" + (index + 1) : "")" aria-hidden="true">@Initials(label)</span>
+                    <div class="member-name"><strong title="@label">@label</strong>@if (label != member.Extension && !ExtensionNames.IsId(member.Extension)) { <small>@member.Extension</small> }
                         @if (ringing) { <span class="ringing-chip">@Text["ringing now"]</span> }
                         @if (ConfigMember(member.Extension) is { } configured) { <span class="member-flags">@Format.Flags(configured)</span> }</div>
-                    <div class="track" role="img" aria-label="@Format.Summary(member)" title="@Format.Summary(member)">
+                    <div class="track" role="img" aria-label="@Format.Summary(label, member)" title="@Format.Summary(label, member)">
                         <div class="fill" style="width:@Css(100.0 * member.Offered / maxRung)%">
                             @if (member.Answered > 0) { <span class="seg good" style="flex-grow:@member.Answered"></span> }
                             @if (member.Missed > 0) { <span class="seg warn" style="flex-grow:@member.Missed"></span> }
@@ -248,7 +249,7 @@
             {
                 <div class="idle-members"><span class="muted">@Text["Members that did not ring in this period"]:</span>
                     @foreach (var m in idle.OrderBy(m => m.Penalty).ThenBy(m => m.Extension))
-                    { <span class="attempt neutral" title="@(m.Title ?? m.Extension)">@Session.Short(m.Extension) @Format.Flags(m)</span> }
+                    { <span class="attempt neutral" title="@Session.Name(m.Extension)">@Session.Short(m.Extension) @Format.Flags(m)</span> }
                 </div>
             }
         </section>
@@ -264,7 +265,7 @@
                     <span class="muted">@Text["wait"] @Duration(call.WaitSeconds)</span>
                     <span class="attempts">
                         @foreach (var attempt in call.Attempts)
-                        { <span class="attempt @OutcomeTone(attempt.Outcome)" title="@($"{(attempt.Name.Length > 0 ? attempt.Name : QueueDistributionView.Extension(attempt.Member))} · {Text[AttemptOutcome(attempt.Outcome)]}{(attempt.Cycles > 1 ? " · " + Text.Format("rung {0} times", attempt.Cycles) : "")}{(attempt.RingSeconds > 0 ? " · " + Duration(attempt.RingSeconds) : "")}")">@Session.Short(attempt.Member)</span> }
+                        { <span class="attempt @OutcomeTone(attempt.Outcome)" title="@($"{(attempt.Name.Length > 0 ? attempt.Name : Session.Name(attempt.Member))} · {Text[AttemptOutcome(attempt.Outcome)]}{(attempt.Cycles > 1 ? " · " + Text.Format("rung {0} times", attempt.Cycles) : "")}{(attempt.RingSeconds > 0 ? " · " + Duration(attempt.RingSeconds) : "")}")">@Session.Short(attempt.Member)</span> }
                     </span>
                 </div>
             }

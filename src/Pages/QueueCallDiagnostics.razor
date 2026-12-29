@@ -3,6 +3,7 @@
 @inject IWebHostEnvironment Environment
 @inject QueueBoardAccess Access
 @inject OperationsAccess Operations
+@inject ExtensionNamesReader NamesReader
 <section class="queue-call-diagnostics" aria-labelledby="queue-call-history-title">
     <h3 id="queue-call-history-title">@Text["Call diagnostics"]</h3>
     <p class="muted">@Text["History is queried on demand, up to 50 calls per page. Without a time, it covers the last hour; with one, 30 minutes before and after."]</p>
@@ -169,14 +170,9 @@
     private Task ReadNextEvents() => Events is { NextCursor: { } next } e ? ReadEvents(e.VisitId,next) : Task.CompletedTask;
     private DateTime? Moment;
     private ExtensionNames Names = ExtensionNames.Empty;
-    private Guid NamesContext;
-    /// <summary>Names only help reading: without the catalogue the identifiers stay visible.</summary>
     private async Task LoadNames(Guid context)
     {
-        if (Demo || NamesContext==context) return;
-        Names=ExtensionNames.Empty;
-        try { Names=new(await Operations.Cards(context,Lifetime.Token)); NamesContext=context; }
-        catch (Exception e) when (!Lifetime.IsCancellationRequested && (e is HttpRequestException or IOException or InvalidOperationException or UnauthorizedAccessException or System.Text.Json.JsonException or OperationCanceledException)) { }
+        if (!Demo) Names=await NamesReader.Read(context,Lifetime.Token);
     }
     private Task ReadEvents(Guid visit,long after) => Execute(async (context,node) =>
     {
