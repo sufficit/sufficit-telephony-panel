@@ -202,6 +202,13 @@ public partial class LiveOperations
     private ObservedResource[] VisibleChannels => Rows.Where(r => r.Kind == "call" && MatchesChannel(r)).OrderByDescending(r => r.FirstSeen).ToArray();
     private bool MatchStatus(ObservedResource row) => BoardTileFilter.MatchStatus(StatusFilter, row);
     private string CardKey(EventsPanelCardInfo card) => Observation.CardContexts.GetValueOrDefault(card) + "|" + card.Kind + "|" + card.Label + "|" + string.Join(";", card.Channels);
+    /// <summary>
+    /// The cards of this page with a key each. Nodes serving the same queue give equal cards, and a repeated key ends the
+    /// circuit on the next render: the node tells them apart, a counter covers any other repetition.
+    /// </summary>
+    private (string Key, EventsPanelCardInfo Card)[] PagedCards => VisibleCards.Skip(Page * PageSize).Take(PageSize)
+        .GroupBy(card => CardKey(card) + "|" + (card.Kind == EventsPanelCardKind.QUEUE ? Observation.ByCard.GetValueOrDefault(card)?.FirstOrDefault()?.Node : ""))
+        .SelectMany(same => same.Select((card, index) => (index == 0 ? same.Key : same.Key + "|" + index, card))).ToArray();
     private string Timestamp(DateTimeOffset? value) => Format.Timestamp(value);
     private ObservedResource[] VisibleEvents => Observation.Rows.Where(r => MatchNode(r) && MatchStatus(r) && MatchText(r.Key + " " + r.Caller + " " + r.State)).OrderByDescending(r => r.Updated).ToArray();
     private int TotalVisible => Tab == "events" ? VisibleEvents.Length : Tab == "calls" ? VisibleGroups.Length : Tab == "channels" ? VisibleChannels.Length : VisibleCards.Length;

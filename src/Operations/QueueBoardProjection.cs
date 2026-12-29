@@ -5,7 +5,9 @@ namespace Sufficit.Telephony.Panel.Operations;
 /// <summary>Explicit QUEUE evidence, not native AMI queue events. Correlation is node/context/channel exact.</summary>
 public sealed class QueueBoardProjection
 {
-    public Dictionary<EventsPanelCardInfo, List<ObservedResource>> ByCard { get; } = new();
+    // Keyed by card instance. Cards compare equal by content while their hash code is per instance, so two replicas of one
+    // queue on different nodes would be rejected as duplicates whenever their hash codes happen to coincide.
+    public Dictionary<EventsPanelCardInfo, List<ObservedResource>> ByCard { get; } = new(ReferenceEqualityComparer.Instance);
     public ObservedResource[] Rows => ByCard.Values.SelectMany(r => r).ToArray();
     public static QueueBoardProjection Create(IEnumerable<QueueBoardSample> samples, IEnumerable<ObservedResource> channels,
         Guid? context, DateTimeOffset now)

@@ -107,11 +107,11 @@ else
             else
             {
                 <div class="resource-list">
-                @foreach (var card in VisibleCards.Skip(Page * PageSize).Take(PageSize))
+                @foreach (var (key, card) in PagedCards)
                 {
                     var related = Related(card);
                     var callCount = related.Count(x => x.Kind == "call");
-                    <details class="resource" @key="CardKey(card)">
+                    <details class="resource" @key="key">
                         <summary>
                             <span class="resource-title">
                                 @card.Label

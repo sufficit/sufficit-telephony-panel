@@ -225,7 +225,9 @@ public partial class LiveOperations
         if (scenario == "legacy") snapshot = snapshot with { Visits = null };
         var sample = new QueueBoardSample("google-voip", tenant, snapshot, scenario != "stale");
         var native = new EventsPanelCardInfo { Label = "Hugo · piloto 6599", Kind = EventsPanelCardKind.PEER, Channels = ["SIP/0000006007"] };
-        var projection = QueueBoardProjection.Create([sample], ended ? [] : [channel], Context, now);
+        // The same queue served by two nodes: one card per node, equal in company, name and address.
+        QueueBoardSample[] samples = scenario == "replicas" ? [sample, sample with { Node = "eveo-voip" }] : [sample];
+        var projection = QueueBoardProjection.Create(samples, ended ? [] : [channel], Context, now);
         var fixture = Context is { } context ? AuthorizedObservation.Create([native], ended ? [] : [channel], context)
             : AuthorizedObservation.ForManager(ended ? [] : [channel]);
         fixture.AddQueue(projection);

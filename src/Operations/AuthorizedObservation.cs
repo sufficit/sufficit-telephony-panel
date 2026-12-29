@@ -6,7 +6,8 @@ namespace Sufficit.Telephony.Panel.Operations;
 /// <summary>Tenant-filtered view with a bounded comparison budget; never expose the raw manager stream.</summary>
 public sealed partial class AuthorizedObservation
 {
-    public Dictionary<EventsPanelCardInfo, Guid> CardContexts { get; } = new();
+    // Keyed by card instance, see QueueBoardProjection.ByCard.
+    public Dictionary<EventsPanelCardInfo, Guid> CardContexts { get; } = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Each catalogue is matched inside its own tenant before combining the view.</summary>
     public static AuthorizedObservation ForPortfolio(IReadOnlyDictionary<Guid, EventsPanelCardInfo[]> catalogues,
@@ -185,7 +186,7 @@ public sealed partial class AuthorizedObservation
     }
     public EventsPanelCardInfo[] Cards { get; private set; } = [];
     public const int ComparisonLimit = 100_000;
-    public Dictionary<EventsPanelCardInfo, List<ObservedResource>> ByCard { get; } = new();
+    public Dictionary<EventsPanelCardInfo, List<ObservedResource>> ByCard { get; } = new(ReferenceEqualityComparer.Instance);
     public Dictionary<string, string> Labels { get; } = new();
     public ObservedResource[] Rows { get; private set; } = [];
     public bool Limited { get; private set; }

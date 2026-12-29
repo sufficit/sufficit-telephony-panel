@@ -31,7 +31,7 @@ It is about **how the project is built**. What remains to validate in the produc
 
 | Check | Before | After |
 | --- | --- | --- |
-| Unit checks | 1957 assertions, one process, stops at first failure | 55 xUnit facts, all pass |
+| Unit checks | 1957 assertions, one process, stops at first failure | 56 xUnit facts, all pass |
 | Browser and HTTP checks | 29 files, run by hand one at a time | 30 files, one command, all pass |
 | Build warnings | `NU1903` (high) | none |
 | Siblings | whatever is checked out | `siblings.lock.json`, verified |
