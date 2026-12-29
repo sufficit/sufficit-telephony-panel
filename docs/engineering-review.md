@@ -19,7 +19,7 @@ It is about **how the project is built**. What remains to validate in the produc
 | 2 | [Package with a high-severity advisory](#2-package-with-a-high-severity-advisory) | Done |
 | 3 | [The build depends on sibling checkouts](#3-the-build-depends-on-sibling-checkouts) | Pinned; packages still open |
 | 4 | [`Program.cs` held everything](#4-programcs-held-everything) | Done |
-| 5 | [`LiveOperations` is too large](#5-liveoperations-is-too-large) | Done for `LiveOperations`; two pages open |
+| 5 | [`LiveOperations` is too large](#5-liveoperations-is-too-large) | Done |
 | 6 | [Home-made test runner](#6-home-made-test-runner) | Done |
 | 7 | [Service addresses in code](#7-service-addresses-in-code) | Done |
 | 8 | [No enforced style](#8-no-enforced-style) | Configured; reformat open |
@@ -31,8 +31,8 @@ It is about **how the project is built**. What remains to validate in the produc
 
 | Check | Before | After |
 | --- | --- | --- |
-| Unit checks | 1957 assertions, one process, stops at first failure | 56 xUnit facts, all pass |
-| Browser and HTTP checks | 29 files, run by hand one at a time | 30 files, one command, all pass |
+| Unit checks | 1957 assertions, one process, stops at first failure | 60 xUnit facts, all pass |
+| Browser and HTTP checks | 29 files, run by hand one at a time | 32 files, one command, all pass |
 | Build warnings | `NU1903` (high) | none |
 | Siblings | whatever is checked out | `siblings.lock.json`, verified |
 
@@ -200,8 +200,21 @@ and event forwarding:
 browser, including a selection overtaken by another one and a permission revoked while
 polling.
 
-**Still open**: the same treatment for `QueueDistribution.razor` and `Home.razor`, each as
-its own change with checks.
+`Home` and `QueueDistribution` followed, also without a change for the user:
+- `Home` is only the shell: access, areas, header, theme and language. `PanelLocation`
+  answers which area an address names.
+- "Infrastructure and history" is its own component, `InfrastructurePage`. Its state lives
+  in `InfrastructureMonitor`, owned by the shell because the alert sound and the readings
+  must outlive the area. `HistoryChart` holds the chart geometry and `PbxMetricsPreview`
+  the development fixture.
+- `QueueDistributionSession` holds the reading sequence, the queue in focus and what the
+  card derives from the last read; `DistributionFormat` writes the values. The component
+  keeps the address, the polling and the view state.
+- The markup of `QueueDistribution.razor` stays in one file: its scoped stylesheet is shared
+  by all sections and would have to be split with it.
+
+`PanelLocationChecks`, `HistoryChartChecks`, `InfrastructureMonitorChecks` and
+`QueueDistributionSessionChecks` cover them.
 
 ### 6. Home-made test runner
 

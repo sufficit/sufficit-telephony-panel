@@ -9,7 +9,7 @@ namespace Sufficit.Telephony.Panel.Operations;
 /// permissions; an empty filter (every company) is reserved for managers.
 /// </summary>
 public sealed class QueueDistributionAccess(PanelAccess access, SharedTelemetry telemetry,
-    QueueBoardAccess? queueBoard = null, ControllerQueueDistribution? controller = null)
+    QueueBoardAccess? queueBoard = null, ControllerQueueDistribution? controller = null) : IQueueDistributionSource
 {
     public bool Enabled => telemetry.Enabled || (queueBoard?.Configured == true && controller is not null);
 
