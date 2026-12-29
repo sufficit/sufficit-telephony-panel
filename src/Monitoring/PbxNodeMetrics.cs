@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace Sufficit.Telephony.Panel.Monitoring;
 
 /// <summary>Fixed queries, fixed node set and shared bounded caches; never accepts arbitrary PromQL.</summary>
-public sealed class PbxNodeMetrics(IHttpClientFactory clients, IConfiguration configuration) : IDisposable
+public sealed class PbxNodeMetrics(IHttpClientFactory clients, IConfiguration configuration) : IPbxMetricsSource, IDisposable
 {
     // The monitoring provider labels its PBX series with this PromQL matcher.
     private const string PbxLabelMatcher = "fleet=\"sufficit-pbx\"";

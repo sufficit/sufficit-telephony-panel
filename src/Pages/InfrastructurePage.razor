@@ -1,0 +1,90 @@
+@* "Infrastructure and history": server readings, history and alerts, for managers. *@
+@inject IJSRuntime JS
+
+<section class="heading">
+    <div><h1>@Text["Infrastructure and history"]</h1><p class="muted">@Text["Check connectivity, load and history for each PBX."]</p></div>
+    <div class="tools">
+        @if (Migration)
+        {
+            <SUIButton Href="migration" VariantValue="SUIVariant.Outlined" data-enhance-nav="false">@Text["Extension migration"]</SUIButton>
+        }
+        <SUIButton OnClick="ToggleSound" VariantValue="SUIVariant.Outlined">@(Monitor.Sound ? Text["Mute alerts"] : Text["Enable sounds"])</SUIButton>
+        <SUIButton OnClick="Refresh" Disabled="Monitor.Busy" VariantValue="SUIVariant.Filled" StartIcon="@SUIIcons.Refresh">@Text["Refresh"]</SUIButton>
+    </div>
+</section>
+<div class="freshness" role="status"><span class="pulse @(Monitor.Busy ? "reading" : "")"></span><span>@(Monitor.Busy ? Text["Querying the exchange…"] : Text["Automatically refreshed every 30 seconds"])</span><span class="muted">@(Monitor.Snapshot is null ? Text["Waiting for the first reading"] : Text.Format("Query: {0}", Monitor.Snapshot.FetchedAt.ToLocalTime().ToString("T", Text.Culture)))</span></div>
+@if (Monitor.Snapshot?.Error is not null) { <SUIAlert ToneValue="SUITone.Danger">@Text.Observed(Monitor.Snapshot.Error)</SUIAlert> }
+<div class="operations">
+    <section class="pbx-nodes" aria-labelledby="pbx-nodes-heading">
+        <h2 id="pbx-nodes-heading">@Text["PBX servers"]</h2>
+        <p class="muted">@Text["Select a server to inspect its reading."]</p>
+        @foreach (var item in Monitor.Snapshot?.Nodes ?? [])
+        {
+            <button class="node-row @(Monitor.Selected == item.Id ? "selected" : "")" @onclick="() => Monitor.Select(item.Id)" aria-pressed="@(Monitor.Selected == item.Id)">
+                <span class="node-name">@item.Name<span class="muted node-id">@item.Id</span></span>
+                <span class="node-state @(item.Fresh ? "good" : "warning")"><span class="status-dot"></span>@(item.Fresh ? Text["Current collection"] : Text["No current reading"])</span>
+                <span class="node-number">@Number(item.Calls)<small>@Text["calls on this node"]</small></span>
+            </button>
+        }
+        <div class="pbx-nodes-note"><p>@Text["A call between servers may appear on multiple nodes. Values are not added as unique customers."]</p></div>
+    </section>
+    <section class="detail" @key="Monitor.Selected" aria-labelledby="detail-heading">
+        @if (Monitor.Current is { } node)
+        {
+            <div class="detail-heading"><h2 id="detail-heading">@node.Name</h2><span class="state-label @(node.Fresh ? "good" : "warning")">@(node.Fresh ? Text["Reading available"] : Text["Check collection"])</span></div>
+            <p class="muted">@(node.ObservedAt is { } at ? Text.Format("Collected at {0} · {1} s ago", at.ToLocalTime().ToString("G", Text.Culture), Number(node.AgeSeconds)) : Text["No valid collection received"])</p>
+            <dl class="readings">
+                <div><dt>@Text["Active calls"]</dt><dd>@Number(node.Calls)</dd></div>
+                <div><dt>@Text["Open channels"]</dt><dd>@Number(node.Channels)</dd></div>
+                <div><dt>@Text["Asterisk memory"]</dt><dd>@(node.ResidentBytes.HasValue ? $"{node.ResidentBytes / 1048576:N0} MiB" : "—")</dd></div>
+                <div><dt>@Text["AMI connection"]</dt><dd class="text-value">@(node.AmiUp switch { true => Text["Connected"], false => Text["Disconnected"], _ => Text["Unknown"] })</dd></div>
+            </dl>
+            <details class="internals"><summary>@Text["Asterisk internal work"]</summary><dl><div><dt>Threads</dt><dd>@Number(node.Threads)</dd></div><div><dt>@Text["Waiting tasks"]</dt><dd>@Number(node.Queued)</dd></div><div><dt>@Text["Stasis tasks"]</dt><dd>@Number(node.StasisQueued)</dd></div><div><dt>@Text["Processors at capacity"]</dt><dd>@Number(node.HighWater)</dd></div></dl><p>@Text["These are internal tasks, not people waiting in a call queue."]</p></details>
+        }
+    </section>
+</div>
+<section class="history" aria-labelledby="history-heading">
+    <div class="history-heading"><div><h2 id="history-heading">@Text["History"] · @Monitor.Current?.Name</h2><p class="muted">@Text["Collected readings, not a forecast. Gaps indicate missing samples."]</p></div>
+        <div class="history-controls"><SUISelect TValue="string" Label="@Text["Indicator"]" Value="Monitor.Metric" ValueChanged="Monitor.ChangeMetric"><SUISelectItem Value="@("calls")">@Text["Active calls"]</SUISelectItem><SUISelectItem Value="@("memory")">@Text["Memory (MiB)"]</SUISelectItem><SUISelectItem Value="@("work")">@Text["Internal tasks"]</SUISelectItem></SUISelect>
+        <SUISelect TValue="int" Label="@Text["Period"]" Value="Monitor.Hours" ValueChanged="Monitor.ChangeHours"><SUISelectItem Value="1">@Text["Last hour"]</SUISelectItem><SUISelectItem Value="6">@Text["Last 6 hours"]</SUISelectItem><SUISelectItem Value="24">@Text["Last 24 hours"]</SUISelectItem></SUISelect></div>
+    </div>
+    @if (Monitor.HistoryBusy) { <div class="empty-chart" role="status">@Text["Loading history…"]</div> }
+    else if (Monitor.HistoryFailed) { <SUIAlert ToneValue="SUITone.Warning">@Text["History is unavailable right now. Try refreshing shortly."]</SUIAlert> }
+    else if (Monitor.History.Points.Count == 0) { <div class="empty-chart">@Text["No samples in this period. Choose another period or refresh."]</div> }
+    else
+    {
+        var chart = Monitor.Chart;
+        <div class="chart-scale"><span>@chart.Max.ToString("N0", Text.Culture) @(Monitor.Metric == "memory" ? "MiB" : "")</span><span>0</span></div>
+        <svg class="history-chart" viewBox="0 0 1000 180" role="img" aria-label="@Text.Format("History of {0} samples; minimum {1:N0}, maximum {2:N0}.", chart.Points.Count, chart.Min, chart.Max)" preserveAspectRatio="none">
+            <path d="M 0 179 H 1000 M 0 90 H 1000" class="chart-guide" />
+            <path d="@chart.Path" class="chart-line" />
+            @foreach (var point in chart.Points) { <circle cx="@chart.X(point)" cy="@chart.Y(point)" r="2" class="chart-point" /> }
+        </svg>
+        <div class="chart-times"><span>@chart.Series.Start.ToLocalTime().ToString("g", Text.Culture)</span><span>@chart.Series.End.ToLocalTime().ToString("g", Text.Culture)</span></div>
+        <details><summary>@Text["View recent samples in a table"]</summary><table class="sample-table"><thead><tr><th>@Text["Time"]</th><th>@Text["Value"] @(Monitor.Metric == "memory" ? "(MiB)" : "")</th></tr></thead><tbody>@foreach (var point in chart.Points.TakeLast(12).Reverse()) { <tr><td>@point.At.ToLocalTime().ToString("HH:mm:ss")</td><td>@chart.Scale(point.Value).ToString("N1", Text.Culture)</td></tr> }</tbody></table></details>
+    }
+</section>
+<section class="alerts"><h2>@Text["Observed alerts"]</h2>
+    @if (Monitor.Snapshot?.Error is not null || Monitor.Snapshot?.Nodes.All(n => !n.Fresh) != false) { <p>@Text["Alert status is unconfirmed. Check collection availability."]</p> }
+    else if (Monitor.Snapshot.Alerts.Count == 0) { <p class="good">@Text["No active alerts returned in the last query."]</p> }
+    else { @foreach (var alert in Monitor.Snapshot.Alerts) { <div class="alert-row"><span class="warning">@(alert.State == "firing" ? Text["Active"] : Text["Pending"])</span><strong>@AlertTitle(alert.Name)</strong><span>@(string.IsNullOrEmpty(alert.Node) ? Text["Exchange"] : alert.Node)</span></div> } }
+    <p class="muted">@Text["Sounds announce new active alerts while this page is open. No notifications are sent to customers."]</p>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public InfrastructureMonitor Monitor { get; set; } = null!;
+    /// <summary>Offers the extension migration, which only a manager's own session can open.</summary>
+    [Parameter] public bool Migration { get; set; }
+    /// <summary>The shell reads, because the access is checked first.</summary>
+    [Parameter] public EventCallback Refresh { get; set; }
+
+    private string Number(double? value) => value?.ToString("N0", Text.Culture) ?? "—";
+    private async Task ToggleSound() { Monitor.Sound = !Monitor.Sound; if (Monitor.Sound) await JS.InvokeVoidAsync("telephonyPanel.enableSound"); }
+    private string AlertTitle(string name) => name switch
+    {
+        "PbxAmiCollectorUnavailable" => Text["AMI collector unavailable"], "PbxAmiNodeDisconnected" => Text["AMI disconnected"],
+        "PbxAmiNodeMissing" => Text["Server missing from AMI collection"], "PbxAmiReceiveLimitExceeded" => Text["AMI receive limit exceeded"],
+        "PbxAmiReconnectChurn" => Text["Frequent AMI reconnections"], "PbxOperationalScrapeUnavailable" => Text["Operational collection unavailable"],
+        "PbxOperationalSampleInvalid" => Text["Invalid or stale operational sample"], "PbxTaskprocessorHighWater" => Text["Internal queue at capacity"], _ => name
+    };
+}

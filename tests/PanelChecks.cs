@@ -14,6 +14,9 @@ public sealed class PanelChecks
     [Fact] public void BoardTilePipeline() => BoardTilePipelineChecks.Run(Check);
     [Fact] public void SupportRequest() => SupportRequestChecks.Run(Check);
     [Fact] public void BoardUrlWriter() => BoardUrlWriterChecks.Run(Check);
+    [Fact] public void PanelLocation() => PanelLocationChecks.Run(Check);
+    [Fact] public void HistoryChart() => HistoryChartChecks.Run(Check);
+    [Fact] public Task InfrastructureMonitor() => InfrastructureMonitorChecks.Run(Check);
     [Fact] public void CardIdentity() => CardIdentityChecks.Run(Check);
     [Fact] public Task ChannelActions() => ChannelActionsChecks.Run(Check);
     [Fact] public Task LiveObservationSession() => LiveObservationSessionChecks.Run(Check);
