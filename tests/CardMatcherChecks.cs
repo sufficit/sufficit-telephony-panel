@@ -10,6 +10,9 @@ static class CardMatcherChecks
         var candidates = new[] { "SIP/0000286013", "SIP/0000286013-000000ab", "SIP/00002860130", "XSIP/0000286013", "SIP/6001", "PJSIP/SIP/6001x",
             "PJSIP/6007", "PJSIP/6007-0001", "PJSIP/trunk-demo", "PJSIP/trunk-demo-1", "Local/6599@queue-0001;1", "IAX2/143.208.224.21:26497-8551",
             "IAX2/143x208.224.21:26497", "SIP/0000286021", "PJSIP/wss-71a36cbccb2511e", "SIP/in-dtr-67", "IAX2/gateway-phonevox", "" };
+        // The first match of the process also compiles the regex engine, which can exceed the matcher's 10 ms limit on a
+        // busy machine. A timeout counts as "no match" by contract, so warm the engine up before comparing.
+        for (var i = 0; i < 20; i++) new CardMatcher(["warm.up"]).Matches("warmxup");
         var mismatches = 0;
         foreach (var pattern in patterns)
         {
