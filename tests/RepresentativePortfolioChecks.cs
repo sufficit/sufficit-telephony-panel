@@ -160,6 +160,19 @@ internal static class RepresentativePortfolioChecks
         }
         else
         {
+            OperationsAccess Fresh() => new(new Provider(principal), sessions, pool, new OperationsApi(http), new([]), NullLogger<OperationsAccess>.Instance);
+            var central = Fresh();
+            var complete = await central.Observation(null, [], default);
+            check(!central.RegistrationUnavailable && complete.Rows.Length > 0, "The whole exchange shows the registered devices");
+            central = Fresh(); http.Presence = HttpStatusCode.ServiceUnavailable; http.PresenceReads = 0;
+            await central.Observation(null, [], default);
+            check(central.RegistrationUnavailable, "Without registrations the whole exchange stays on screen, marked as incomplete");
+            await central.Observation(null, [], default);
+            check(central.RegistrationUnavailable && http.PresenceReads == 1, "A failing source is not asked at every tick and stays marked");
+            http.Presence = HttpStatusCode.Forbidden;
+            try { await Fresh().Observation(null, [], default); check(false, "Refused registrations accepted"); }
+            catch (UnauthorizedAccessException) { check(true, "A refused access is not an unavailable source"); }
+            http.Presence = HttpStatusCode.OK;
             http.Revoked = true;
             try { await access.Portfolio(ids[0], null, default); check(false, "Mismatched portfolio accepted"); }
             catch (InvalidDataException) { check(true, "Wrong root rejected"); }
@@ -168,7 +181,8 @@ internal static class RepresentativePortfolioChecks
 
     private sealed class PortfolioHttp(Guid[] ids, bool manager) : HttpMessageHandler, IHttpClientFactory
     {
-        public int Cards, Sales, Inbound;
+        public int Cards, Sales, Inbound, PresenceReads;
+        public HttpStatusCode Presence = HttpStatusCode.OK;
         private readonly Guid[] endpoints = ids.Select(_ => Guid.NewGuid()).ToArray();
         public bool Revoked;
         public HttpClient CreateClient(string name) => new(this, false);
@@ -208,6 +222,8 @@ internal static class RepresentativePortfolioChecks
             }
             else if (path == "/telephony/panel/endpoint-presence")
             {
+                Interlocked.Increment(ref PresenceReads);
+                if (Presence != HttpStatusCode.OK) return Task.FromResult(new HttpResponseMessage(Presence));
                 var now = DateTimeOffset.UtcNow;
                 var selected = manager ? -1 : Index("contextid");
                 var contacts = Enumerable.Range(0, 115).Where(i => manager || selected == i)

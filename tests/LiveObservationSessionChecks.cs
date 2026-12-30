@@ -60,6 +60,31 @@ static class LiveObservationSessionChecks
         await session.Select(First, "Company", null, false, null);
         check(await session.Poll(() => throw new OperationCanceledException()) && session.Error is not null, "A failure of the settings read is handled like a read failure");
 
+        // A passing failure that leaves nothing on screen.
+        (session, source, view) = Create();
+        source.OnCards = _ => throw new HttpRequestException();
+        await session.Select(First, "Company", null, false, null);
+        check(session.Error is not null && !await session.Poll(Settings) && source.CardReads == 1, "An unavailable service is not asked again at every tick");
+        source.OnCards = null; clock.Now += LiveObservationSession.RetryInterval;
+        var settings = 0;
+        check(await session.Poll(() => { settings++; return Task.CompletedTask; }) && session.Error is null && session.Cards.Length == 1
+            && session.Context == First && session.ClientName == "Company" && settings == 1, "The same selection comes back by itself");
+        await session.Poll(() => throw new TimeoutException());
+        check(session.Error is not null, "A failure while polling stops the view");
+        clock.Now += LiveObservationSession.RetryInterval;
+        check(await session.Poll(Settings) && session.Error is null, "And polling resumes");
+        source.OnObservation = () => throw new UnauthorizedAccessException();
+        await session.Poll(Settings); source.OnObservation = null; clock.Now += TimeSpan.FromHours(1);
+        check(!await session.Poll(Settings) && session.Error is not null, "A refused access is never retried by itself");
+
+        // The page is closed in the middle of a reading.
+        using var closing = new CancellationTokenSource();
+        source = new Source(offline); view = new View();
+        session = new(source, view, new PanelDiagnostics(NullLogger<PanelDiagnostics>.Instance, clock), text, clock, closing.Token);
+        await session.Select(First, "Company", null, false, null);
+        source.OnObservation = () => { closing.Cancel(); throw new OperationCanceledException(); };
+        check(!await session.Poll(Settings) && session.Error is null && session.Failure is null, "Closing the page is not a failure");
+
         // A company the account cannot read.
         (session, source, view) = Create();
         source.Granted = new(false, ImmutableHashSet.Create(First), []);

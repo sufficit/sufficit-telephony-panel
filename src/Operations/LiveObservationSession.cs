@@ -13,6 +13,9 @@ public sealed class LiveObservationSession(ILiveObservationSource source, ILiveO
 {
     /// <summary>The catalogue is read again, and with it the permission for the company, once it is older than this.</summary>
     public static readonly TimeSpan CatalogueLifetime = TimeSpan.FromSeconds(60);
+    /// <summary>Pause before a selection that failed for a passing reason is tried again by itself.</summary>
+    public static readonly TimeSpan RetryInterval = TimeSpan.FromSeconds(15);
+    private DateTimeOffset? retryAt;
     private DateTimeOffset catalogueRead;
     private EventsPanelCardInfo[] portalCards = [];
     private ObservedResource[] rows = [];
@@ -46,7 +49,7 @@ public sealed class LiveObservationSession(ILiveObservationSource source, ILiveO
     public ObservedCallGroup[] CallGroups { get; private set; } = [];
     public QueueBoardSample[] QueueSamples { get; internal set; } = [];
 
-    /// <summary>The selection failed and nothing is shown; polling stops until the next selection.</summary>
+    /// <summary>The selection failed and nothing is shown; polling stops until the next selection, which a passing failure repeats by itself.</summary>
     public string? Error { get; internal set; }
     public PanelDiagnostic? Failure { get; internal set; }
     /// <summary>Live evidence is missing; the configured resources stay on screen.</summary>
@@ -61,7 +64,7 @@ public sealed class LiveObservationSession(ILiveObservationSource source, ILiveO
         var version = ++Version;
         DeniedContext = null;
         RepresentativeId = representative; Portfolio = null; OwnRepresentative = null;
-        QueueLoading = true; Busy = true;
+        QueueLoading = true; Busy = true; retryAt = null;
         Error = null; Failure = null; SupervisorFailure = null; QueueError = null; InboundError = null; ObservationError = null;
         QueueSamples = []; Rows = []; Cards = []; portalCards = []; Supervisor = null;
         Context = id; ClientName = title;
@@ -113,6 +116,8 @@ public sealed class LiveObservationSession(ILiveObservationSource source, ILiveO
             { SupervisorFailure = diagnostics.Report(e, "supervisor-extension-read"); }
             if (version == Version) await Refresh(version);
         }
+        // The page was closed while reading: nobody is left to see a failure.
+        catch (Exception) when (ct.IsCancellationRequested) { }
         catch (Exception e)
         {
             if (version == Version)
@@ -131,10 +136,18 @@ public sealed class LiveObservationSession(ILiveObservationSource source, ILiveO
     /// <param name="settings">Read after the observation, under the same failure handling.</param>
     public async Task<bool> Poll(Func<Task> settings)
     {
-        if (Busy || Error is not null) return false;
+        if (Busy) return false;
         var version = Version;
         try
         {
+            if (Error is not null)
+            {
+                if (retryAt is not { } at || clock.GetUtcNow() < at) return false;
+                await Select(Context, ClientName, RepresentativeId, false, null);
+                version = Version;
+                if (Error is null) await settings();
+                return true;
+            }
             var context = Context;
             if (context.HasValue && clock.GetUtcNow() - catalogueRead > CatalogueLifetime)
             {
@@ -146,6 +159,7 @@ public sealed class LiveObservationSession(ILiveObservationSource source, ILiveO
             await Refresh(version);
             await settings();
         }
+        catch (Exception) when (ct.IsCancellationRequested) { return false; }
         catch (Exception e) { if (version == Version) Fail(e); }
         return true;
     }
@@ -164,6 +178,8 @@ public sealed class LiveObservationSession(ILiveObservationSource source, ILiveO
         Clear();
         Failure = diagnostics.Report(e, "live-observation");
         Error = text[PanelDiagnostics.UserMessage(e)];
+        // A refused access or an invalid configuration needs a person; an unavailable service does not.
+        retryAt = e is HttpRequestException or OperationCanceledException or TimeoutException or IOException or System.Text.Json.JsonException ? clock.GetUtcNow() + RetryInterval : null;
     }
 
     private async Task Refresh(int version)
@@ -178,7 +194,7 @@ public sealed class LiveObservationSession(ILiveObservationSource source, ILiveO
             {
                 try { await connection.Connect(ct); }
                 catch (Exception e) when ((RepresentativeId.HasValue || context.HasValue) && !ct.IsCancellationRequested
-                    && e is HttpRequestException or OperationCanceledException or InvalidOperationException)
+                    && e is HttpRequestException or OperationCanceledException or InvalidOperationException or TimeoutException)
                 {
                     // Registrations and queues have their own authenticated sources.
                     if (ObservationError is null) diagnostics.Report(e, "live-stream-connect");

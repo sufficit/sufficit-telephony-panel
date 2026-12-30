@@ -77,13 +77,30 @@ public sealed partial class OperationsAccess(AuthenticationStateProvider authent
         registrations.TryRemove(Guid.Empty, out _);
     }
 
+    private readonly ConcurrentDictionary<Guid, DateTimeOffset> registrationRetry = new();
+    /// <summary>
+    /// Registered devices. While the API fails, the last reading is used until each contact stops being current, the
+    /// incomplete source is flagged and the API is not asked again at every tick. Refused access still raises.
+    /// </summary>
     private async Task<EndpointRegistration[]> Registrations(Guid? context, CancellationToken ct)
     {
         var key = context ?? Guid.Empty;
         if (registrations.TryGetValue(key, out var cached) && cached.Until > DateTimeOffset.UtcNow)
             return cached.Rows.Where(r => r.Current(DateTimeOffset.UtcNow)).ToArray();
-        var rows = await api.Registrations(await Token(ct), context, ct);
-        registrations[key] = (DateTimeOffset.UtcNow.AddSeconds(10), rows);
+        var rows = cached.Rows ?? [];
+        if (registrationRetry.TryGetValue(key, out var retry) && retry > DateTimeOffset.UtcNow) RegistrationUnavailable = true;
+        else
+            try
+            {
+                rows = await api.Registrations(await Token(ct), context, ct);
+                registrations[key] = (DateTimeOffset.UtcNow.AddSeconds(10), rows);
+                registrationRetry.TryRemove(key, out _);
+            }
+            catch (Exception e) when (SourceUnavailable(e, ct))
+            {
+                registrationRetry[key] = DateTimeOffset.UtcNow.AddSeconds(10);
+                RegistrationUnavailable = true;
+            }
         return rows.Where(r => r.Current(DateTimeOffset.UtcNow)).ToArray();
     }
     public async Task<Dictionary<Guid, EventsPanelCardInfo[]>> PortfolioCatalogues(IReadOnlyCollection<Guid> ids, CancellationToken ct)
