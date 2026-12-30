@@ -17,10 +17,10 @@ public sealed record QueueConfigurationItem(string QueueId, string Title, bool E
     int GroupSize, int AgentTimeoutSeconds, int MaxPenalty, QueuePenaltyStep[]? PenaltySteps, QueueConfigurationMember[]? Members, QueueConfigShift[]? Shifts = null);
 public sealed record QueueConfigurationSet(Guid ContextId, Guid NodeId, QueueConfigurationItem[] Items);
 
-/// <summary>Server-only bounded, shared single-flight history cache. No polling per call or row.</summary>
-public sealed class QueueDiagnosticsReader(QueueBoardReader sources, IHttpClientFactory clients, TimeProvider clock) : IDisposable
+/// <summary>Server-only bounded, shared history cache with few requests at a time. No polling per call or row.</summary>
+public sealed class QueueDiagnosticsReader(QueueBoardReader sources, IHttpClientFactory clients, TimeProvider clock) : IQueueDiagnosticPages, IDisposable
 {
-    private readonly SemaphoreSlim gate = new(1);
+    private readonly SemaphoreSlim gate = new(ControllerQueueDistribution.Parallelism);
     private readonly Dictionary<string, (DateTimeOffset At, object Value)> cache = [];
     public async Task<T> Read<T>(Guid context, Guid node, string endpoint, CancellationToken ct) where T : class
     {
@@ -31,7 +31,7 @@ public sealed class QueueDiagnosticsReader(QueueBoardReader sources, IHttpClient
         await gate.WaitAsync(budget.Token);
         try
         {
-            if (cache.TryGetValue(key, out var cached) && clock.GetUtcNow() - cached.At < TimeSpan.FromSeconds(endpoint.StartsWith("report") ? 30 : endpoint == "configuration" ? 60 : 2)) return (T)cached.Value;
+            lock (cache) if (cache.TryGetValue(key, out var cached) && clock.GetUtcNow() - cached.At < TimeSpan.FromSeconds(endpoint.StartsWith("report") ? 30 : endpoint == "configuration" ? 60 : 2)) return (T)cached.Value;
             var info = new FileInfo(source.KeyFile);
             if (!info.Exists || info.Length is < 32 or > 4096 || !OperatingSystem.IsWindows() &&
                 (File.GetUnixFileMode(info.FullName) & (UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.GroupWrite)) != 0) throw new InvalidDataException("Private diagnostic key required.");
@@ -41,7 +41,7 @@ public sealed class QueueDiagnosticsReader(QueueBoardReader sources, IHttpClient
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             using var response = await clients.CreateClient("queue-board").SendAsync(request, budget.Token);
             if (response.StatusCode is HttpStatusCode.NotImplemented or HttpStatusCode.NotFound) throw new InvalidOperationException("Call diagnostics are not enabled on this source.");
-            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) { cache.Clear(); throw new UnauthorizedAccessException("Diagnostic source refused access."); }
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) { lock (cache) cache.Clear(); throw new UnauthorizedAccessException("Diagnostic source refused access."); }
             response.EnsureSuccessStatusCode();
             var json = await response.Content.ReadAsStringAsync(budget.Token);
             if (json.Length > 512 * 1024) throw new InvalidDataException("Diagnostic response exceeded limit.");
@@ -50,8 +50,11 @@ public sealed class QueueDiagnosticsReader(QueueBoardReader sources, IHttpClient
                 Guid.TryParseExact(endpoint.Split('/')[1], "N", out var requestedVisit) && eventPage.VisitId != requestedVisit)
                 throw new InvalidDataException("Diagnostic visit mismatch.");
             if (!Valid(value, context, node)) throw new InvalidDataException("Diagnostic scope or shape mismatch.");
-            if (cache.Count >= 128) cache.Remove(cache.MinBy(p => p.Value.At).Key);
-            cache[key] = (clock.GetUtcNow(), value);
+            lock (cache)
+            {
+                if (cache.Count >= 128) cache.Remove(cache.MinBy(p => p.Value.At).Key);
+                cache[key] = (clock.GetUtcNow(), value);
+            }
             return value;
         }
         finally { gate.Release(); }

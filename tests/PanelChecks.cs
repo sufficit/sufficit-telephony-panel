@@ -17,6 +17,7 @@ public sealed class PanelChecks
     [Fact] public void PanelLocation() => PanelLocationChecks.Run(Check);
     [Fact] public void HistoryChart() => HistoryChartChecks.Run(Check);
     [Fact] public Task InfrastructureMonitor() => InfrastructureMonitorChecks.Run(Check);
+    [Fact] public Task ControllerQueueDistribution() => ControllerQueueDistributionChecks.Run(Check);
     [Fact] public Task ExtensionNamesReader() => ExtensionNamesReaderChecks.Run(Check);
     [Fact] public Task QueueDistributionSession() => QueueDistributionSessionChecks.Run(Check);
     [Fact] public void CardIdentity() => CardIdentityChecks.Run(Check);

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Sufficit.Telephony.Streaming;
 
 namespace Sufficit.Telephony.Panel.Operations;
@@ -7,59 +8,99 @@ namespace Sufficit.Telephony.Panel.Operations;
 /// app_queue, so the collector never sees AgentCalled/AgentConnect for them; instead the controller
 /// already persists per-offer events (offered, ringing, connected, offer_finished). This class reads the
 /// last 24 hours through the existing diagnostics API and shapes them like the collector's reply.
-/// Finished visits never change, so their events are cached; the per-source result is rebuilt at most
-/// every 4 seconds. Callers must authorize the context before calling <see cref="Read"/>.
+/// There is one source per company and node, more than a thousand in the view of every company, so a source
+/// without calls in progress is read less often and the events of each call only when members are needed.
+/// Callers must authorize the companies before calling <see cref="Read"/>.
 /// </summary>
-public sealed class ControllerQueueDistribution(QueueDiagnosticsReader reader, TimeProvider clock)
+public sealed class ControllerQueueDistribution(IQueueDiagnosticPages reader, TimeProvider clock)
 {
+    /// <summary>Requests at the same time, for every user together: the controllers run on the voice servers.</summary>
+    public const int Parallelism = 4;
     private const int PageLimit = 100, MaxPages = 20, MaxEventPages = 5, VisitCacheLimit = 5000;
-    private readonly Dictionary<Guid, QueueDiagnosticEvent[]> finished = [];
-    private readonly Dictionary<(Guid, Guid), (DateTimeOffset At, DistributionReply Reply)> results = [];
-    private readonly SemaphoreSlim gate = new(1, 1);
+    private static readonly TimeSpan Busy = TimeSpan.FromSeconds(4), Quiet = TimeSpan.FromSeconds(30);
 
-    public async Task<DistributionReply> Read(Guid context, Guid node, string nodeName, IReadOnlyDictionary<Guid, string> titles, CancellationToken ct)
+    private sealed class Source
     {
-        await gate.WaitAsync(ct);
+        public readonly SemaphoreSlim Gate = new(1, 1);
+        public DateTimeOffset At;
+        public DistributionReply? Reply;
+        public bool Members, InProgress;
+    }
+    private readonly ConcurrentDictionary<(Guid Context, Guid Node), Source> sources = new();
+    /// <summary>Events of finished visits, which never change.</summary>
+    private readonly ConcurrentDictionary<Guid, QueueDiagnosticEvent[]> finished = new();
+
+    /// <summary>One reply per source, in the order given.</summary>
+    /// <param name="queue">Queue id ("N") when only one matters: just the company that has it is read.</param>
+    /// <param name="members">Members and calls too, which needs the events of each call; otherwise the queue totals are enough.</param>
+    public async Task<DistributionReply[]> Read(IEnumerable<QueueBoardSample> samples, string queue, bool members, CancellationToken ct)
+    {
+        var selected = samples.Where(s => s.NodeId != Guid.Empty).DistinctBy(s => (s.ContextId, s.NodeId)).ToArray();
+        // A queue removed today is in no snapshot, but still has calls: then every source is asked.
+        if (queue.Length > 0 && selected.Where(s => s.Snapshot?.Queues.Any(q => q.QueueId == queue) == true).ToArray() is { Length: > 0 } owners) selected = owners;
+        var replies = new DistributionReply[selected.Length];
+        await Parallel.ForEachAsync(Enumerable.Range(0, selected.Length), new ParallelOptions { MaxDegreeOfParallelism = Parallelism, CancellationToken = ct },
+            async (i, token) => replies[i] = await Read(selected[i], members, token));
+        return replies;
+    }
+
+    private async Task<DistributionReply> Read(QueueBoardSample sample, bool members, CancellationToken ct)
+    {
+        var source = sources.GetOrAdd((sample.ContextId, sample.NodeId), _ => new());
+        await source.Gate.WaitAsync(ct);
         try
         {
             var now = clock.GetUtcNow();
-            if (results.TryGetValue((context, node), out var cached) && now - cached.At < TimeSpan.FromSeconds(4)) return cached.Reply;
-            var until = now; var from = now.AddHours(-QueueDistribution.Hours).AddMinutes(1);
-            var calls = new List<QueueDiagnosticCall>();
-            string? cursor = null;
-            for (var page = 0; page < MaxPages; page++)
-            {
-                var path = $"calls?from={Uri.EscapeDataString(from.ToString("O"))}&until={Uri.EscapeDataString(until.ToString("O"))}&limit={PageLimit}";
-                if (cursor is not null) path += "&cursor=" + Uri.EscapeDataString(cursor);
-                var result = await reader.Read<QueueDiagnosticCalls>(context, node, path, ct);
-                calls.AddRange(result.Items);
-                if ((cursor = result.NextCursor) is null) break;
-            }
+            var active = source.InProgress || sample.Snapshot is { } live && (live.Visits is { Length: > 0 } || live.Queues.Any(q => q.Waiting + q.Connected > 0));
+            // Buckets follow the clock, so nothing is reused across the turn of the hour.
+            if (source.Reply is { } known && (source.Members || !members) && now - source.At < (active || members ? Busy : Quiet)
+                && now.ToUnixTimeSeconds() / 3600 == source.At.ToUnixTimeSeconds() / 3600) return known;
+            var calls = await Calls(sample, now, ct);
             var events = new Dictionary<Guid, QueueDiagnosticEvent[]>();
-            foreach (var call in calls)
-            {
-                if (finished.TryGetValue(call.VisitId, out var known)) { events[call.VisitId] = known; continue; }
-                var items = new List<QueueDiagnosticEvent>();
-                long after = 0;
-                for (var page = 0; page < MaxEventPages; page++)
-                {
-                    var result = await reader.Read<QueueDiagnosticEvents>(context, node, $"calls/{call.VisitId:N}/events?after={after}&limit=100", ct);
-                    items.AddRange(result.Items);
-                    if (result.NextCursor is not { } next) break;
-                    after = next;
-                }
-                events[call.VisitId] = [.. items];
-                if (call.EndedAt is not null)
-                {
-                    if (finished.Count >= VisitCacheLimit) finished.Clear();
-                    finished[call.VisitId] = [.. items];
-                }
-            }
-            var reply = Build(context, nodeName, calls, events, titles, now);
-            results[(context, node)] = (now, reply);
-            return reply;
+            if (members) foreach (var call in calls) events[call.VisitId] = await Events(sample, call, ct);
+            var titles = (sample.Snapshot?.Queues ?? []).Where(q => Guid.TryParse(q.QueueId, out _))
+                .GroupBy(q => Guid.Parse(q.QueueId)).ToDictionary(g => g.Key, g => g.First().Title);
+            source.Reply = Build(sample.ContextId, sample.Node, calls, events, titles, now);
+            source.At = now; source.Members = members; source.InProgress = calls.Any(c => c.EndedAt is null);
+            return source.Reply;
         }
-        finally { gate.Release(); }
+        finally { source.Gate.Release(); }
+    }
+
+    private async Task<List<QueueDiagnosticCall>> Calls(QueueBoardSample sample, DateTimeOffset now, CancellationToken ct)
+    {
+        var from = now.AddHours(-QueueDistribution.Hours).AddMinutes(1);
+        var calls = new List<QueueDiagnosticCall>();
+        string? cursor = null;
+        for (var page = 0; page < MaxPages; page++)
+        {
+            var path = $"calls?from={Uri.EscapeDataString(from.ToString("O"))}&until={Uri.EscapeDataString(now.ToString("O"))}&limit={PageLimit}";
+            if (cursor is not null) path += "&cursor=" + Uri.EscapeDataString(cursor);
+            var result = await reader.Read<QueueDiagnosticCalls>(sample.ContextId, sample.NodeId, path, ct);
+            calls.AddRange(result.Items);
+            if ((cursor = result.NextCursor) is null) break;
+        }
+        return calls;
+    }
+
+    private async Task<QueueDiagnosticEvent[]> Events(QueueBoardSample sample, QueueDiagnosticCall call, CancellationToken ct)
+    {
+        if (finished.TryGetValue(call.VisitId, out var known)) return known;
+        var items = new List<QueueDiagnosticEvent>();
+        long after = 0;
+        for (var page = 0; page < MaxEventPages; page++)
+        {
+            var result = await reader.Read<QueueDiagnosticEvents>(sample.ContextId, sample.NodeId, $"calls/{call.VisitId:N}/events?after={after}&limit=100", ct);
+            items.AddRange(result.Items);
+            if (result.NextCursor is not { } next) break;
+            after = next;
+        }
+        if (call.EndedAt is not null)
+        {
+            if (finished.Count >= VisitCacheLimit) finished.Clear();
+            finished[call.VisitId] = [.. items];
+        }
+        return [.. items];
     }
 
     private sealed class Attempt

@@ -31,7 +31,7 @@ public sealed class QueueDistributionAccess(PanelAccess access, SharedTelemetry 
             try { reply = await telemetry.Distribution(request, ct); }
             catch (InvalidOperationException e) { collectorError = e; reply = new DistributionReply(); }
         else reply = new DistributionReply();
-        var controllerQueues = await ControllerQueues(context, node, queue, search, ct);
+        var controllerQueues = await ControllerQueues(context, node, queue, summary, search, ct);
         if (controllerQueues is not null) QueueDistributionView.Merge(reply, controllerQueues);
         else if (collectorError is not null) throw collectorError;
         permissions = await access.PermissionsAsync(ct);
@@ -50,25 +50,21 @@ public sealed class QueueDistributionAccess(PanelAccess access, SharedTelemetry 
     }
 
     /// <summary>New (Queue controller) queues the user can read: sources come from the permission-filtered queue board.</summary>
-    private async Task<DistributionReply?> ControllerQueues(Guid? context, string node, string queue, string search, CancellationToken ct)
+    private async Task<DistributionReply?> ControllerQueues(Guid? context, string node, string queue, bool summary, string search, CancellationToken ct)
     {
         if (queueBoard is null || controller is null || !queueBoard.Configured) return null;
         try
         {
             var samples = await queueBoard.Read(context, ct);
             var result = new DistributionReply();
-            foreach (var sample in samples.Where(s => s.NodeId != Guid.Empty && (node.Length == 0 || s.MatchesNode(node)))
-                .GroupBy(s => (s.ContextId, s.NodeId)).Select(g => g.First()))
-            {
-                var titles = (sample.Snapshot?.Queues ?? []).Where(q => Guid.TryParse(q.QueueId, out _))
-                    .GroupBy(q => Guid.Parse(q.QueueId)).ToDictionary(g => g.Key, g => g.First().Title);
-                var data = await controller.Read(sample.ContextId, sample.NodeId, sample.Node, titles, ct);
-                QueueDistributionView.Merge(result, QueueDistributionView.Filter(data, "", search.Trim(), queue));
-            }
+            // Native queues are named by number and never belong to the controller.
+            if (queue.Length > 0 && !Guid.TryParseExact(queue, "N", out _)) return result;
+            // The search also matches extensions, known only from the members.
+            var replies = await controller.Read(samples.Where(s => node.Length == 0 || s.MatchesNode(node)), queue, !summary || search.Trim().Length > 0, ct);
+            foreach (var data in replies) QueueDistributionView.Merge(result, QueueDistributionView.Filter(data, "", search.Trim(), queue));
             return result;
         }
-        catch (InvalidOperationException) { return null; }
-        catch (HttpRequestException) { return null; }
+        catch (Exception e) when (!ct.IsCancellationRequested && (e is InvalidOperationException or HttpRequestException or InvalidDataException or IOException or System.Text.Json.JsonException or OperationCanceledException)) { return null; }
     }
 
     /// <summary>Strategy and member penalties of a Queue controller queue (read-only monitoring route); null when unavailable.</summary>

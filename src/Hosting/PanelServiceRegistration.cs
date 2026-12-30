@@ -58,6 +58,7 @@ public static class PanelServiceRegistration
         source.AddSingleton(sp => new QueueBoardReader(configuration.GetSection("Panel:QueueSources")
             .Get<QueueBoardSource[]>() ?? [], sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<PanelDiagnostics>()));
         source.AddSingleton<QueueDiagnosticsReader>();
+        source.AddSingleton<IQueueDiagnosticPages>(sp => sp.GetRequiredService<QueueDiagnosticsReader>());
         source.AddScoped<QueueBoardAccess>();
         source.AddSingleton<ControllerQueueDistribution>();
         source.AddScoped<QueueDistributionAccess>();
