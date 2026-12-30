@@ -20,6 +20,13 @@ internal static class QueueMonitorFixture
             new(3,now.AddMinutes(-42),"agent_absent","6018",null)]).OrderByDescending(p=>p.From)],[]);
     }
     public static QueueDiagnosticReport Report(Guid context,Guid node)=>new(context,node,[new(Guid.ParseExact("33333333333343338333333333333333","N"),20,16,2,2,12.5m,14,20)]);
+    /// <summary>What the controller sends for an extension no presence source watches.</summary>
+    public static QueueAgentPresence Unwatched(QueueAgentPresence agent) => new(agent.ContextId, agent.Extension, default, null, null, null, Monitored: false);
+    public static ExtensionRegistrations Registrations(Guid context)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return new([new(context, Guid.Parse("77777777-7777-4777-8777-777777777777"), "0000006001", "6001", "eveo-voip", now, now.AddMinutes(10), "192.0.2.7", "Synthetic Phone 1.2")], true);
+    }
     public static QueueBoardSample[] Create()
     {
         var now = DateTimeOffset.UtcNow;

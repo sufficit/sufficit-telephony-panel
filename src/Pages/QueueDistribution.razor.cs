@@ -28,7 +28,7 @@ public partial class QueueDistribution : IAsyncDisposable
     /// <summary>Live waiting count and capacity of the focused queue when the queue controller reports them (null for native queues).</summary>
     [Parameter] public int? LiveWaiting { get; set; }
     [Parameter] public int? LiveCapacity { get; set; }
-    /// <summary>Extensions that rang in the focused queue, so the page can filter presence to them.</summary>
+    /// <summary>Extensions that rang in the focused queue or are configured in it, so the page can filter presence to them.</summary>
     [Parameter] public EventCallback<string[]> MembersChanged { get; set; }
 
     private readonly CancellationTokenSource Lifetime = new();
@@ -139,7 +139,7 @@ public partial class QueueDistribution : IAsyncDisposable
     {
         if (Session.Reply is null) return;
         Session.Rebuild(Filter);
-        var extensions = Session.Extensions;
+        var extensions = Session.Members;
         if (string.Join(",", extensions) is var joined && joined != ReportedMembers && MembersChanged.HasDelegate)
         { ReportedMembers = joined; _ = InvokeAsync(() => MembersChanged.InvokeAsync(extensions)); }
     }

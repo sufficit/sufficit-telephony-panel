@@ -84,24 +84,30 @@ public sealed partial class OperationsAccess(AuthenticationStateProvider authent
     /// </summary>
     private async Task<EndpointRegistration[]> Registrations(Guid? context, CancellationToken ct)
     {
+        var (rows, complete) = await ReadRegistrations(context, ct);
+        if (!complete) RegistrationUnavailable = true;
+        return rows;
+    }
+    private async Task<(EndpointRegistration[] Rows, bool Complete)> ReadRegistrations(Guid? context, CancellationToken ct)
+    {
         var key = context ?? Guid.Empty;
         if (registrations.TryGetValue(key, out var cached) && cached.Until > DateTimeOffset.UtcNow)
-            return cached.Rows.Where(r => r.Current(DateTimeOffset.UtcNow)).ToArray();
+            return (cached.Rows.Where(r => r.Current(DateTimeOffset.UtcNow)).ToArray(), true);
         var rows = cached.Rows ?? [];
-        if (registrationRetry.TryGetValue(key, out var retry) && retry > DateTimeOffset.UtcNow) RegistrationUnavailable = true;
-        else
+        var complete = false;
+        if (!registrationRetry.TryGetValue(key, out var retry) || retry <= DateTimeOffset.UtcNow)
             try
             {
                 rows = await api.Registrations(await Token(ct), context, ct);
                 registrations[key] = (DateTimeOffset.UtcNow.AddSeconds(10), rows);
                 registrationRetry.TryRemove(key, out _);
+                complete = true;
             }
             catch (Exception e) when (SourceUnavailable(e, ct))
             {
                 registrationRetry[key] = DateTimeOffset.UtcNow.AddSeconds(10);
-                RegistrationUnavailable = true;
             }
-        return rows.Where(r => r.Current(DateTimeOffset.UtcNow)).ToArray();
+        return (rows.Where(r => r.Current(DateTimeOffset.UtcNow)).ToArray(), complete);
     }
     public async Task<Dictionary<Guid, EventsPanelCardInfo[]>> PortfolioCatalogues(IReadOnlyCollection<Guid> ids, CancellationToken ct)
     {

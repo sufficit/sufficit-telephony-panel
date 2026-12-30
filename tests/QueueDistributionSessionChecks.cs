@@ -58,6 +58,8 @@ static class QueueDistributionSessionChecks
         source.Config = source.Config with { Members = [new(reception, "Old title", 0, false, true, true, false, 0), new(shared, "Partner desk", 0, false, true, true, false, 1)] };
         await Load(all);
         string Label(string id) => session.Label(session.Detail!.Members.Single(m => m.Extension == id));
+        check(session.Members.Contains(reception) && session.Members.Contains(shared) && session.Extensions.All(session.Members.Contains),
+            "Configured members belong to the queue even without calls");
         check(session.NamesOwner == owner && Label(removed) == removed && session.Short(removed) == removed[..8] + "…", "Identifiers ask for the names of the queue's company");
         session.Names = new([new() { Kind = EventsPanelCardKind.PEER, Label = "Reception", Channels = ["^SIP/0007366001", "^PJSIP/" + reception] }]);
         check(Label(reception) == "6001 · Reception" && session.Short(reception) == "6001", "The catalogue names the extension; a chip shows its number");

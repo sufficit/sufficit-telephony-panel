@@ -26,6 +26,8 @@ public sealed class QueueDistributionSession(IQueueDistributionSource source, Ca
     public QueueShiftView[] Shifts { get; private set; } = [];
     /// <summary>Extensions seen in the focused queue, members and attempts.</summary>
     public string[] Extensions { get; private set; } = [];
+    /// <summary>The same plus the configured members: a queue without calls in the period still has its extensions.</summary>
+    public string[] Members => Extensions.Union(Config?.Members?.Select(m => m.Extension) ?? []).ToArray();
     /// <summary>Names of the focused company's extensions, read by the page.</summary>
     public ExtensionNames Names { get; set; } = ExtensionNames.Empty;
     /// <summary>Company whose names are missing on screen; null when every extension already shows its number.</summary>

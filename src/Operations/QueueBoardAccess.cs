@@ -35,6 +35,20 @@ public sealed class QueueBoardAccess(PanelAccess access, QueueBoardReader reader
     }
 
     /// <summary>
+    /// The reading of every company leaves its extensions out. Adds those of <paramref name="company"/> to its samples;
+    /// queue activity stays the one already read, so that all companies keep one coherent observation.
+    /// </summary>
+    public async Task<QueueBoardSample[]> WithAgents(QueueBoardSample[] samples, Guid? company, CancellationToken ct)
+    {
+        bool Missing(QueueBoardSample s) => s.ContextId == company && s.Snapshot is { Agents: null };
+        if (company is null || !samples.Any(Missing)) return samples;
+        var agents = (await Read(company, ct)).Where(s => s.ContextId == company && s.Snapshot?.Agents is not null)
+            .ToDictionary(s => s.NodeId, s => s.Snapshot!.Agents);
+        return samples.Select(s => Missing(s) && agents.TryGetValue(s.NodeId, out var known)
+            ? s with { Snapshot = s.Snapshot! with { Agents = known } } : s).ToArray();
+    }
+
+    /// <summary>
     /// When the queues found an extension without a registered device, on every configured node. The controller keeps
     /// these changes as events of a visit with the endpoint's own id, for seven days.
     /// </summary>

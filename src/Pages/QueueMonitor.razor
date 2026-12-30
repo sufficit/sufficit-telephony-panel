@@ -1,6 +1,7 @@
 @implements IAsyncDisposable
 @using Sufficit.Telephony.Panel.Operations
 @inject QueueBoardAccess Access
+@inject OperationsAccess Operations
 @inject PanelOptions Options
 @inject PanelAccess PanelAuthorization
 @inject NavigationManager Navigation
@@ -53,7 +54,7 @@
     else if (FilteredSamples.Any())
     {
         // One queue filter for the whole page: the tile/link ?queueid= or a controller queue chosen in the distribution.
-        var overview = QueueMonitorOverview.Build(FilteredSamples, DateTimeOffset.UtcNow, Search, FocusQueue);
+        var overview = QueueMonitorOverview.Build(FilteredSamples, DateTimeOffset.UtcNow, Search, FocusQueue, Registrations);
         var tiles = overview;
         var agents = FocusQueue.Length == 0 ? overview.Agents : overview.Agents.Where(a => FocusMembers.Contains(a.Extension)).ToArray();
         var stale = FilteredSamples.Any(s => !s.Available || s.Snapshot?.Fresh(DateTimeOffset.UtcNow) != true);
@@ -76,7 +77,15 @@
             <SUIStat Value="@Live(q => q.Connected).ToString()" Label="@Text["In conversation"]" Icon="check-circle" ColorValue="SUIColor.Success" Appearance="SUIStatAppearance.Gradient" />
             <SUIStat Value="@(longest is { } secs ? secs + " s" : "—")" Label="@Text["Longest wait"]" Icon="clock"
                      ColorValue="@(longest > 60 ? SUIColor.Error : SUIColor.Secondary)" Appearance="@(longest > 60 ? SUIStatAppearance.Gradient : SUIStatAppearance.Plain)" />
-            @if (agents.Length > 0)
+            @* Only the queues' own presence proves availability; when any extension lacks it, count registered devices. *@
+            @if (agents.Length > 0 && agents.Any(a => a.WatchedNodes.Length == 0))
+            {
+                @if (Registrations is { Complete: true })
+                {
+                    <SUIStat Value="@agents.Count(a => a.IsRegistered(now)).ToString()" Unit="@("/" + agents.Length)" Label="@Text["Registered extensions"]" Icon="users" ColorValue="SUIColor.Info" Appearance="SUIStatAppearance.Soft" />
+                }
+            }
+            else if (agents.Length > 0)
             {
             <SUIStat Value="@agents.Count(a => a.State(now) == "Available").ToString()" Unit="@("/" + agents.Length)" Label="@Text["Extensions available"]"
                      Icon="users" ColorValue="@(agents.Any(a => a.State(now) == "Available") ? SUIColor.Success : SUIColor.Error)" Appearance="SUIStatAppearance.Image" />
@@ -140,7 +149,7 @@
         @* The page's live strip already shows "waiting now" for the chosen controller queue: no second card. *@
         <QueueDistribution ShowWaiting="@(!showLive || focusFresh.Length == 0)" Context="@Context" Node="@SelectedNode" Search="@Search" QueueId="@QueueId" Preview="Preview" MembersChanged="SetFocusMembers"
             LiveWaiting="@(focusFresh.Length > 0 ? focusFresh.Sum(q => q.Waiting) : null)" LiveCapacity="@(focusFresh.Length > 0 ? focusFresh.Max(q => q.Capacity) : null)" />
-        @if (showLive || agents.Length > 0) { <QueueRegistrationTable Agents="agents" /> }
+        @if (showLive || agents.Length > 0) { <QueueRegistrationTable Agents="agents" Notice="@AgentsNotice" /> }
         <details class="queue-history monitor-card" open="@(SelectedVisit is not null)"><summary>@Text["Call diagnostics"]</summary><QueueCallDiagnostics Preview="Demo" Sources="FilteredSamples.ToArray()" SelectedVisit="SelectedVisit" /></details>
         <QueueSourceDetails Samples="FilteredSamples.ToArray()" />
     }
@@ -152,7 +161,9 @@
     private QueueBoardSample[] Samples = [];
     private Sufficit.Identity.Authorization.CurrentAuthorization Permissions = Sufficit.Identity.Authorization.CurrentAuthorization.None;
     private string Context = "", Node = "all", Search = "", QueueId = "";
-    private bool Busy, Disposed;
+    private ExtensionRegistrations? Registrations;
+    private Guid? AgentsCompany;
+    private bool Busy, Pending, Disposed;
     private int QueuePage, VisitPage;
     private QueueVisitObservation? SelectedVisit;
     private void SelectVisit(QueueVisitObservation visit) { SelectedVisit=visit; }
@@ -176,7 +187,18 @@
         DQueue = raw.TryGetValue("dqueue", out var dqueue) && dqueue.Count == 1 && dqueue[0] is { Length: > 2 and <= 260 } key && key.Contains('|') ? key : "";
         if (Guid.TryParse(Node, out var nodeId)) Node = nodeId.ToString("N");
     }
-    private void LocationChanged(object? sender, LocationChangedEventArgs args) { ReadUrl(); _ = InvokeAsync(StateHasChanged); }
+    private void LocationChanged(object? sender, LocationChangedEventArgs args)
+    {
+        ReadUrl();
+        _ = InvokeAsync(async () => { StateHasChanged(); if (!Disposed && Company(Samples) != AgentsCompany) await Refresh(); });
+    }
+    /// <summary>Extensions are read for one company: the selected one or the owner of the selected queue.</summary>
+    private Guid? Company(QueueBoardSample[] samples) => Guid.TryParse(Context, out var selected) ? selected
+        : FocusQueue.Length == 0 ? null
+        : samples.FirstOrDefault(s => s.Snapshot?.Queues.Any(q => q.QueueId == FocusQueue) == true)?.ContextId;
+    private string? AgentsNotice => FilteredSamples.Any(s => s.Snapshot?.Agents is not null) ? null
+        : Company(Samples) is not { } company ? "Choose a company or a queue to see its extensions."
+        : company != AgentsCompany ? "Loading extensions…" : "Extension data is unavailable right now.";
     private void WriteUrl() => Navigation.NavigateTo(Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
         { ["contextid"] = Context.Length == 0 ? null : Context, ["company"] = null, ["node"] = Node == "all" ? null : Node, ["q"] = Search.Length == 0 ? null : Search, ["queueid"] = QueueId.Length == 0 ? null : QueueId, ["dqueue"] = DQueue.Length == 0 ? null : DQueue }), replace: true);
     private void ChangeContext(string value) { Context = value; QueueId = ""; QueuePage=VisitPage=0; SelectedVisit=null; WriteUrl(); }
@@ -207,11 +229,13 @@
     private static string Phase(string value) => value switch { "greeting" => "Greeting", "waiting" => "Waiting", "announcing" => "Announcement", "offering" => "Offering", "connected" => "In conversation", _ => "Unknown" };
     private async Task Refresh()
     {
-        if (Busy || Disposed) return;
-        Busy = true; Error = null;
+        if (Disposed) return;
+        // A company chosen while a poll is in flight must not wait for the next one.
+        if (Busy) { Pending = true; return; }
+        Busy = true; Pending = false; Error = null;
         try
         {
-            if (Demo) { Samples = QueueMonitorFixture.Create(); }
+            if (Demo) { Samples = QueueMonitorFixture.Create(); PreviewAgents(); }
             else
             {
                 Permissions = await PanelAuthorization.PermissionsAsync(Lifetime.Token);
@@ -219,14 +243,34 @@
                 var selected = Permissions.SelectContext(requested);
                 if (selected.HasValue && Context != selected.Value.ToString("N"))
                 { Context = selected.Value.ToString("N"); WriteUrl(); }
-                Samples = await Access.Read(null, Lifetime.Token);
+                var samples = await Access.Read(null, Lifetime.Token);
+                var company = Company(samples);
+                samples = await Access.WithAgents(samples, company, Lifetime.Token);
+                if (company != AgentsCompany) Registrations = null;
+                (Samples, AgentsCompany) = (samples, company);
+                if (company is { } owner && samples.Any(s => s.ContextId == owner))
+                {
+                    // The queues are already known: registrations never delay them.
+                    StateHasChanged();
+                    Registrations = await Operations.ExtensionRegistrations(owner, Lifetime.Token);
+                }
             }
         }
-        catch (UnauthorizedAccessException) { Samples = []; Error = "Your access expired. Sign in again."; }
+        catch (UnauthorizedAccessException) { Samples = []; Registrations = null; Error = "Your access expired. Sign in again."; }
         catch (OperationCanceledException) when (Lifetime.IsCancellationRequested) { }
         catch (Exception e) when (e is HttpRequestException or IOException or InvalidOperationException)
-        { Samples = Samples.Select(s => s with { Available = false }).ToArray(); Error = "Monitoring is unavailable. Try refreshing."; }
+        { Registrations = null; Samples = Samples.Select(s => s with { Available = false }).ToArray(); Error = "Monitoring is unavailable. Try refreshing."; }
         finally { Busy = false; if (!Disposed) StateHasChanged(); }
+        if (Pending && !Disposed) await Refresh();
+    }
+    /// <summary>Preview of the reading of every company (?agentspreview=company): extensions only after choosing one.</summary>
+    private void PreviewAgents()
+    {
+        if (!Navigation.Uri.Contains("agentspreview=company", StringComparison.Ordinal)) return;
+        AgentsCompany = Company(Samples);
+        Registrations = AgentsCompany is { } company ? QueueMonitorFixture.Registrations(company) : null;
+        Samples = Samples.Select(s => s.Snapshot is null ? s : s with { Snapshot = s.Snapshot with
+            { Agents = AgentsCompany == s.ContextId ? s.Snapshot.Agents!.Select(a => QueueMonitorFixture.Unwatched(a)).ToArray() : null } }).ToArray();
     }
     private async Task Poll()
     {

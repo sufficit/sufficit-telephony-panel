@@ -7,6 +7,17 @@ namespace Sufficit.Telephony.Panel.Operations;
 public sealed record LegacySipPresence(long Ts, LegacySipPresence.Contact[] Rows)
 {
     public sealed record Contact(Guid ContextId, Guid EndpointId, string Code, string Status);
+    // Five-minute collection interval plus one minute for collection and delivery.
+    public bool Current(DateTimeOffset now) => Ts >= now.ToUnixTimeSeconds() - 360 && Ts <= now.ToUnixTimeSeconds() + 2;
+
+    /// <summary>The same evidence as registered devices. The collection has no address, device name or SIP expiry.</summary>
+    public EndpointRegistration[] Registrations(Guid context)
+    {
+        var at = DateTimeOffset.FromUnixTimeSeconds(Ts);
+        return Rows.Where(r => r.ContextId == context)
+            .Select(r => new EndpointRegistration(r.ContextId, r.EndpointId, r.Code, r.Code, "google-voip", at, at.AddMinutes(6), null, null)).ToArray();
+    }
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public static async Task<LegacySipPresence?> Read(string path, CancellationToken ct)
@@ -31,19 +42,18 @@ public sealed partial class OperationsAccess
 {
     private async Task AddLegacySip(AuthorizedObservation view, Guid? context, ObservedResource[] live, CancellationToken ct)
     {
-        if (configuration is null) return;
-        var path = Path.Combine(Path.GetDirectoryName(RegistrationMigration.SnapshotPath(configuration))!, "legacy-sip.json");
-        if (await LegacySipPresence.Read(path, ct) is { } sip)
-            view.AddLegacySip(sip, context, live, DateTimeOffset.UtcNow);
+        if (await LegacySip(ct) is { } sip) view.AddLegacySip(sip, context, live, DateTimeOffset.UtcNow);
     }
+
+    private async Task<LegacySipPresence?> LegacySip(CancellationToken ct) => configuration is null ? null
+        : await LegacySipPresence.Read(Path.Combine(Path.GetDirectoryName(RegistrationMigration.SnapshotPath(configuration))!, "legacy-sip.json"), ct);
 }
 
 public sealed partial class AuthorizedObservation
 {
     public void AddLegacySip(LegacySipPresence snapshot, Guid? context, IEnumerable<ObservedResource> live, DateTimeOffset now)
     {
-        // Five-minute collection interval plus one minute for collection and delivery.
-        if (snapshot.Ts < now.ToUnixTimeSeconds() - 360 || snapshot.Ts > now.ToUnixTimeSeconds() + 2) return;
+        if (!snapshot.Current(now)) return;
         var at = DateTimeOffset.FromUnixTimeSeconds(snapshot.Ts);
         var index = Cards.Where(c => c.Kind == EventsPanelCardKind.PEER)
             .Select(c => (Card: c, Ids: c.Channels.Select(EndpointContactTarget.CanonicalId)

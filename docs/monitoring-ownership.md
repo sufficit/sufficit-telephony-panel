@@ -84,6 +84,19 @@ Snapshots use server-only read credentials, context/node shape validation, a
 agent readings expire after 15 seconds; stale/unavailable readings are not shown
 as available agents. Expanded contact/history details stay open during refresh.
 
+### Extensions on the queue page
+
+The controller leaves extensions out of the reading of every company
+(`includeAgents: false`), and the panel reads all companies at once. The page therefore
+asks for the extensions of one company only: the selected one, or the owner of the
+selected queue. Without either it asks for a choice instead of showing an empty list.
+
+Few extensions are watched by the queues' own presence. For the others the state comes
+from the registered devices, the same evidence as the extension board: PJSIP contacts
+and the legacy SIP collection. "Registered" is not availability, so the summary counts
+registered extensions unless every listed extension is watched. "No registration found"
+appears only when every source answered; otherwise the state stays "No current data".
+
 ### Why an extension did not ring
 
 Queues do not call an extension without a registered device (`sufficit-ari`,
