@@ -12,14 +12,13 @@ public sealed class PanelPortfolioClient(IHttpClientFactory clients, TimeProvide
 {
     private readonly PanelOptions options = options ?? new();
     private readonly MemoryCache cache = new(new MemoryCacheOptions { SizeLimit = 200 });
-    private readonly SemaphoreSlim gate = new(1, 1);
+    private readonly KeyedGate gate = new();
     public async Task<CurrentAuthorization> Expand(CurrentAuthorization permissions, string token, CancellationToken ct)
     {
         if (!permissions.PanelAllowed || permissions.GlobalPanel) return permissions;
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))) + ":"
             + string.Join(",", permissions.PanelContexts.Order());
-        await gate.WaitAsync(ct);
-        try
+        using (await gate.Enter(key, ct))
         {
             if (cache.Get<Entry>(key) is { } existing && existing.Expires > clock.GetUtcNow())
                 return permissions with { PanelContexts = existing.Contexts };
@@ -39,8 +38,7 @@ public sealed class PanelPortfolioClient(IHttpClientFactory clients, TimeProvide
                 { Size = 1, AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(45) });
             return permissions with { PanelContexts = contexts };
         }
-        finally { gate.Release(); }
     }
-    public void Dispose() { cache.Dispose(); gate.Dispose(); }
+    public void Dispose() => cache.Dispose();
     private sealed record Entry(ImmutableHashSet<Guid> Contexts, DateTimeOffset Expires);
 }

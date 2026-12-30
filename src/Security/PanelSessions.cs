@@ -12,7 +12,7 @@ namespace Sufficit.Telephony.Panel.Security;
 public sealed class PanelSessions(IHttpClientFactory clients, TimeProvider clock, SessionFileStore? files = null, ILogger<PanelSessions>? log = null, PanelOptions? options = null) : ITicketStore, IDisposable
 {
     private readonly MemoryCache cache = new(new MemoryCacheOptions { SizeLimit = 200 });
-    private readonly SemaphoreSlim gate = new(1, 1);
+    private readonly KeyedGate gate = new();
     private readonly CurrentAuthorizationClient authorization = new(clients, clock);
     private readonly PanelPortfolioClient portfolio = new(clients, clock, options);
     public async Task<string> StoreAsync(AuthenticationTicket ticket)
@@ -90,8 +90,7 @@ public sealed class PanelSessions(IHttpClientFactory clients, TimeProvider clock
                 log?.LogWarning("Authenticated principal {Subject} has no panel session handle", principal.FindFirstValue("sub"));
             return CurrentAuthorization.None;
         }
-        await gate.WaitAsync(ct);
-        try
+        using (await gate.Enter(key, ct))
         {
             var entry = Entry(key);
             if (entry is null) { log?.LogWarning("Panel session {Key} not found for subject {Subject}", Short(key), principal.FindFirstValue("sub")); return CurrentAuthorization.None; }
@@ -127,7 +126,6 @@ public sealed class PanelSessions(IHttpClientFactory clients, TimeProvider clock
                 return CurrentAuthorization.None;
             }
         }
-        finally { gate.Release(); }
     }
     /// <summary>Set at startup by the display pairing service; renews the access token of a session that has a refresh token.</summary>
     public Func<string, CancellationToken, Task<(string Access, string Refresh, DateTimeOffset ExpiresAt)?>>? Refresher { get; set; }
@@ -146,5 +144,5 @@ public sealed class PanelSessions(IHttpClientFactory clients, TimeProvider clock
 
     private static string Short(string key) => key.Length > 8 ? key[..8] : key;
 
-    public void Dispose() { authorization.Dispose(); portfolio.Dispose(); cache.Dispose(); gate.Dispose(); }
+    public void Dispose() { authorization.Dispose(); portfolio.Dispose(); cache.Dispose(); }
 }

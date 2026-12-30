@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.AspNetCore.DataProtection;
 using Sufficit.Blazor.UI;
+using Sufficit.Identity.Authorization;
 using Sufficit.Telephony.Panel.Monitoring;
 using Sufficit.Telephony.Panel.Operations;
 using Sufficit.Telephony.Panel.Security;
@@ -36,7 +37,9 @@ public static class PanelServiceRegistration
         source.AddSingleton(TimeProvider.System);
 
         source.AddBoundedClient("identity", seconds: 5, kilobytes: 128);
-        source.AddBoundedClient("identity-authorization", seconds: 5, kilobytes: 256);
+        // The connection must give up before the first permission attempt does: otherwise the repeated read
+        // queues behind the stuck connection instead of opening a new one.
+        source.AddBoundedClient("identity-authorization", seconds: 5, kilobytes: 256, connect: CurrentAuthorizationClient.FirstAttempt * 0.75);
         source.AddBoundedClient("operations", seconds: 12, kilobytes: 2 * 1024);
         source.AddBoundedClient("queue-board", seconds: 3, kilobytes: 4 * 1024);
         source.AddBoundedClient(ProductShowcase.ClientName, seconds: 5, kilobytes: 128);
@@ -83,12 +86,13 @@ public static class PanelServiceRegistration
     }
 
     /// <summary>Every upstream client has a timeout, a response size ceiling and never follows redirects.</summary>
-    private static void AddBoundedClient(this IServiceCollection source, string name, int seconds, int kilobytes) =>
+    private static void AddBoundedClient(this IServiceCollection source, string name, int seconds, int kilobytes, TimeSpan? connect = null) =>
         source.AddHttpClient(name, client =>
         {
             client.Timeout = TimeSpan.FromSeconds(seconds);
             client.MaxResponseContentBufferSize = kilobytes * 1024;
-        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            { AllowAutoRedirect = false, ConnectTimeout = connect ?? Timeout.InfiniteTimeSpan });
 
     private static SocketsHttpHandler MetricsHandler(PanelOptions options)
     {

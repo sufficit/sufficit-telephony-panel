@@ -54,6 +54,7 @@ public sealed class PanelChecks
     [Fact] public Task Impersonation() => ImpersonationChecks.Run(Check);
     [Fact] public Task ProductShowcase() => ProductShowcaseChecks.Run(Check);
     [Fact] public Task Session() => SessionChecks.Run(Check);
+    [Fact] public Task SessionIsolation() => SessionIsolationChecks.Run(Check);
     [Fact] public void PbxNodeMetrics() => PbxNodeMetricsChecks.Run(Check);
     [Fact] public Task Operations() => OperationsChecks.Run(Check);
     [Fact] public void BoardSupervision() => BoardSupervisionChecks.Run(Check);
