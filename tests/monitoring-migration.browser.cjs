@@ -28,16 +28,18 @@ const fs = require('node:fs');
     // Filters live in the collapsed "Filters and actions" popover.
     const openFilters = () => page.getByRole('button', { name: /^Filters and actions/ }).click();
     await openFilters();
-    const search = page.getByRole('textbox', { name: 'Search queue, extension, IP or device' });
+    const search = page.getByRole('textbox', { name: 'Search queue, extension, name, IP or device' });
     await search.fill('192.0.2.7');
     await page.waitForURL(/q=192/);
+    // The table follows the address a moment later.
+    await page.waitForFunction(() => document.querySelectorAll('.queue-diagnostics td[data-label="Extension"]').length === 1);
     assert.equal(await page.locator('.queue-diagnostics td[data-label="Extension"]').count(), 1);
     await page.reload();
     await page.getByRole('button', { name: /^Filters and actions/ }).waitFor();
     await openFilters();
-    await page.getByRole('textbox', { name: 'Search queue, extension, IP or device' }).waitFor();
-    assert.equal(await page.getByRole('textbox', { name: 'Search queue, extension, IP or device' }).inputValue(), '192.0.2.7');
-    await page.getByRole('textbox', { name: 'Search queue, extension, IP or device' }).fill('');
+    await page.getByRole('textbox', { name: 'Search queue, extension, name, IP or device' }).waitFor();
+    assert.equal(await page.getByRole('textbox', { name: 'Search queue, extension, name, IP or device' }).inputValue(), '192.0.2.7');
+    await page.getByRole('textbox', { name: 'Search queue, extension, name, IP or device' }).fill('');
     await page.waitForURL(url => !url.searchParams.has('q'));
     await page.keyboard.press('Escape');
     await page.locator('.queue-diagnostics details summary').first().click();

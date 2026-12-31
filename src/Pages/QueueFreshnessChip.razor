@@ -1,0 +1,28 @@
+@using Sufficit.Telephony.Panel.Operations
+@implements IAsyncDisposable
+@if (QueueFreshness.Build(Samples, DateTimeOffset.UtcNow) is { } reading)
+{
+    <span class="status-chip queue-freshness @(reading.State == QueueFreshness.Live ? "good" : reading.State == QueueFreshness.Partial ? "warn" : "bad")" data-state="@reading.State" title="@Detail(reading)">@Label(reading)</span>
+}
+@code {
+    [Parameter] public QueueBoardSample[] Samples { get; set; } = [];
+    private readonly CancellationTokenSource lifetime = new();
+    private Task? loop;
+    // Ages on its own: when the page stops receiving readings the seconds must keep growing.
+    protected override void OnInitialized() => loop = Tick();
+    private async Task Tick()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        try { while (await timer.WaitForNextTickAsync(lifetime.Token)) await InvokeAsync(StateHasChanged); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+    }
+    private string Label(QueueFreshness reading) => reading.State switch
+    {
+        QueueFreshness.Live => Text.Format("Live · updated {0} s ago", reading.Age(DateTimeOffset.UtcNow)),
+        QueueFreshness.Partial => Text.Format("Partial · updated {0} s ago · no data from {1}", reading.Age(DateTimeOffset.UtcNow), string.Join(", ", reading.Missing)),
+        _ => reading.OldestReading is { } at ? Text.Format("Not updating · last reading at {0}", at.ToLocalTime().ToString("G", Text.Culture)) : Text["Not updating · no reading received"]
+    };
+    private string Detail(QueueFreshness reading) => Text["Time of the last reading of the voice servers. It keeps counting when they stop answering."]
+        + (reading.Missing.Length > 0 ? " " + Text["No current data"] + ": " + string.Join(", ", reading.Missing) : "");
+    public async ValueTask DisposeAsync() { lifetime.Cancel(); if (loop is not null) await loop; lifetime.Dispose(); }
+}

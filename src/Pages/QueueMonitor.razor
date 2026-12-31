@@ -2,6 +2,7 @@
 @using Sufficit.Telephony.Panel.Operations
 @inject QueueBoardAccess Access
 @inject OperationsAccess Operations
+@inject ExtensionNamesReader NamesReader
 @inject PanelOptions Options
 @inject PanelAccess PanelAuthorization
 @inject NavigationManager Navigation
@@ -10,6 +11,7 @@
 <section class="queue-monitor" aria-labelledby="queue-title">
     <div class="monitor-head">
         <h1 id="queue-title">@Text["Queues and registration"]</h1>
+        <QueueFreshnessChip Samples="Samples.Where(s => s.MatchesNode(Node)).ToArray()" />
         @if (ActiveFilters.Length > 0) { <span class="active-filters" aria-label="@Text["Filters active"]">@foreach (var label in ActiveFilters) { <span class="filter-chip">@label</span> }@if (FocusQueue.Length > 0 || DQueueId.Length > 0) { <button type="button" class="filter-clear" @onclick="ClearQueue" aria-label="@Text["Show all queues"]" title="@Text["Show all queues"]">× @Text["Show all queues"]</button> }</span> }
         <SUIButton Class="@(ActiveFilters.Length > 0 ? "page-options-trigger is-marked" : "page-options-trigger")" VariantValue="SUIVariant.Outlined" SizeValue="SUISize.Small" StartIcon="@SUIIcons.Filter" popovertarget="queue-options">@Text["Filters and actions"]</SUIButton>
     </div>
@@ -29,7 +31,7 @@
                 @foreach (var node in Samples.Select(s => s.Node).Distinct().Order())
                 { <SUISelectItem Value="@node">@node</SUISelectItem> }
             </SUISelect>
-            <SUITextField TValue="string" Label="@Text["Search queue, extension, IP or device"]" Value="Search" ValueChanged="ChangeSearch" Immediate="true" />
+            <SUITextField TValue="string" Label="@Text["Search queue, extension, name, IP or device"]" Value="Search" ValueChanged="ChangeSearch" Immediate="true" />
         </div>
         <p class="muted filter-hint">@Text["Filters are saved in the URL. Server selection changes observation, not where queues can run."]</p>
         <div class="board-options-actions">
@@ -54,7 +56,7 @@
     else if (FilteredSamples.Any())
     {
         // One queue filter for the whole page: the tile/link ?queueid= or a controller queue chosen in the distribution.
-        var overview = QueueMonitorOverview.Build(FilteredSamples, DateTimeOffset.UtcNow, Search, FocusQueue, Registrations);
+        var overview = QueueMonitorOverview.Build(FilteredSamples, DateTimeOffset.UtcNow, Search, FocusQueue, Registrations, Names);
         var tiles = overview;
         var agents = FocusQueue.Length == 0 ? overview.Agents : overview.Agents.Where(a => FocusMembers.Contains(a.Extension)).ToArray();
         var stale = FilteredSamples.Any(s => !s.Available || s.Snapshot?.Fresh(DateTimeOffset.UtcNow) != true);
@@ -149,7 +151,7 @@
         @* The page's live strip already shows "waiting now" for the chosen controller queue: no second card. *@
         <QueueDistribution ShowWaiting="@(!showLive || focusFresh.Length == 0)" Context="@Context" Node="@SelectedNode" Search="@Search" QueueId="@QueueId" Preview="Preview" MembersChanged="SetFocusMembers"
             LiveWaiting="@(focusFresh.Length > 0 ? focusFresh.Sum(q => q.Waiting) : null)" LiveCapacity="@(focusFresh.Length > 0 ? focusFresh.Max(q => q.Capacity) : null)" />
-        @if (showLive || agents.Length > 0) { <QueueRegistrationTable Agents="agents" Notice="@AgentsNotice" /> }
+        @if (showLive || agents.Length > 0 || Search.Length > 0 && AgentsNotice is not null) { <QueueRegistrationTable Agents="agents" Notice="@AgentsNotice" /> }
         <details class="queue-history monitor-card" open="@(SelectedVisit is not null)"><summary>@Text["Call diagnostics"]</summary><QueueCallDiagnostics Preview="Demo" Sources="FilteredSamples.ToArray()" SelectedVisit="SelectedVisit" /></details>
         <QueueSourceDetails Samples="FilteredSamples.ToArray()" />
     }
@@ -162,11 +164,13 @@
     private Sufficit.Identity.Authorization.CurrentAuthorization Permissions = Sufficit.Identity.Authorization.CurrentAuthorization.None;
     private string Context = "", Node = "all", Search = "", QueueId = "";
     private ExtensionRegistrations? Registrations;
+    private ExtensionNames Names = ExtensionNames.Empty;
     private Guid? AgentsCompany;
     private bool Busy, Pending, Disposed;
     private int QueuePage, VisitPage;
     private QueueVisitObservation? SelectedVisit;
     private void SelectVisit(QueueVisitObservation visit) { SelectedVisit=visit; }
+    private const string Expired = "Your access expired. Sign in again.";
     private string? Error;
     private readonly CancellationTokenSource Lifetime = new();
     private Task? Loop;
@@ -232,7 +236,7 @@
         if (Disposed) return;
         // A company chosen while a poll is in flight must not wait for the next one.
         if (Busy) { Pending = true; return; }
-        Busy = true; Pending = false; Error = null;
+        Busy = true; Pending = false;
         try
         {
             if (Demo) { Samples = QueueMonitorFixture.Create(); PreviewAgents(); }
@@ -246,7 +250,7 @@
                 var samples = await Access.Read(null, Lifetime.Token);
                 var company = Company(samples);
                 samples = await Access.WithAgents(samples, company, Lifetime.Token);
-                if (company != AgentsCompany) Registrations = null;
+                if (company != AgentsCompany) (Registrations, Names) = (null, ExtensionNames.Empty);
                 (Samples, AgentsCompany) = (samples, company);
                 if (company is { } owner && samples.Any(s => s.ContextId == owner))
                 {
@@ -254,10 +258,12 @@
                     StateHasChanged();
                     Registrations = await Operations.ExtensionRegistrations(owner,
                         samples.Where(s => s.ContextId == owner).SelectMany(s => s.Snapshot?.Agents ?? []).Select(a => a.Extension).ToHashSet(), Lifetime.Token);
+                    Names = await NamesReader.Read(owner, Lifetime.Token);
                 }
             }
+            Error = null;
         }
-        catch (UnauthorizedAccessException) { Samples = []; Registrations = null; Error = "Your access expired. Sign in again."; }
+        catch (UnauthorizedAccessException) { Samples = []; Registrations = null; Error = Expired; }
         catch (OperationCanceledException) when (Lifetime.IsCancellationRequested) { }
         catch (Exception e) when (e is HttpRequestException or IOException or InvalidOperationException)
         { Registrations = null; Samples = Samples.Select(s => s with { Available = false }).ToArray(); Error = "Monitoring is unavailable. Try refreshing."; }
@@ -276,7 +282,7 @@
     private async Task Poll()
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
-        try { while (await timer.WaitForNextTickAsync(Lifetime.Token)) await InvokeAsync(async () => { if (Error is null) await Refresh(); else StateHasChanged(); }); }
+        try { while (await timer.WaitForNextTickAsync(Lifetime.Token)) await InvokeAsync(async () => { if (Error != Expired) await Refresh(); else StateHasChanged(); }); }
         catch (OperationCanceledException) when (Lifetime.IsCancellationRequested) { }
     }
     public async ValueTask DisposeAsync() { Disposed = true; Navigation.LocationChanged -= LocationChanged; Lifetime.Cancel(); if (Loop is not null) await Loop; Lifetime.Dispose(); }

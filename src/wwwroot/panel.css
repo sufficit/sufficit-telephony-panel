@@ -426,6 +426,8 @@ details.monitor-card[open] > summary { margin-bottom:12px; }
 .status-chip { font-size:12px; padding:2px 10px; border-radius:999px; border:1px solid currentColor; cursor:help; }
 .status-chip.warn { color:var(--sui-color-warning); }
 .status-chip.good { color:var(--sui-color-success); }
+.status-chip.bad { color:var(--sui-color-error); }
+.queue-freshness { font-variant-numeric:tabular-nums; }
 .monitor-empty { display:flex; align-items:center; gap:8px; margin:0; padding:10px 0; color:var(--sui-text-secondary); font-size:14px; }
 .monitor-empty::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--sui-border-strong); flex:none; }
 .live-strip { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; }

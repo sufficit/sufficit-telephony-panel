@@ -101,6 +101,18 @@ A queue can have members of another company. They are the ones missing from the
 company's catalogue. Managers get their registration from the owner; other users cannot
 read the owner, so the state stays "No current data".
 
+The search also matches extension names, with or without accents. Names are read per
+company, so a search in every company asks for a choice first.
+
+### Live reading indicator
+
+The chip beside the title tells a quiet moment from a stopped page. "Live" means every
+voice server of the node filter has a current reading (at most 20 seconds old), "Partial"
+names the ones without it, "Not updating" shows the last reading known. The seconds are
+those of the server furthest behind and keep growing between readings. The page retries by
+itself after a failure; only an expired access waits for a new sign-in. The queue
+distribution has its own interval and is not measured by this chip.
+
 ### Why an extension did not ring
 
 Queues do not call an extension without a registered device (`sufficit-ari`,

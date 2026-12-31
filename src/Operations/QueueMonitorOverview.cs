@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Sufficit.Telephony.Panel.Operations;
 
 public sealed record QueueObservation(QueueBoardSample Source, QueueBoardQueue Queue, bool Fresh);
@@ -46,13 +48,14 @@ public sealed record QueueAgentOverview(Guid ContextId, string Extension, QueueA
 public sealed record QueueMonitorOverview(QueueOverview[] Queues, QueueAgentOverview[] Agents, QueueVisitObservation[] Visits)
 {
     public static QueueMonitorOverview Build(IEnumerable<QueueBoardSample> input, DateTimeOffset now, string search = "", string queueId = "",
-        ExtensionRegistrations? registrations = null)
+        ExtensionRegistrations? registrations = null, ExtensionNames? names = null)
     {
         // A configured source must not be counted twice if supplied more than once.
         var sources = input.GroupBy(s => (s.ContextId, NodeKey(s)))
             .Select(g => g.OrderByDescending(s => s.Snapshot?.ObservedAt).First()).ToArray();
         bool Fresh(QueueBoardSample s) => s.Available && s.Snapshot?.Fresh(now) == true;
-        bool Matches(string? value) => search.Length == 0 || value?.Contains(search, StringComparison.OrdinalIgnoreCase) == true;
+        bool Matches(string? value) => search.Length == 0 || value is not null
+            && Text.IndexOf(value, search, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0;
         var queues = sources.SelectMany(s => (s.Snapshot?.Queues ?? []).Select(q => new QueueObservation(s, q, Fresh(s))))
             .GroupBy(o => (o.Source.ContextId, QueueId: Id(o.Queue.QueueId)))
             .Select(g => new QueueOverview(g.Key.ContextId, g.Key.QueueId, g.ToArray(), sources.Any(s => s.ContextId == g.Key.ContextId && !Fresh(s))))
@@ -62,7 +65,7 @@ public sealed record QueueMonitorOverview(QueueOverview[] Queues, QueueAgentOver
             .GroupBy(o => (o.Source.ContextId, o.Agent.Extension))
             .Select(g => new QueueAgentOverview(g.Key.ContextId, g.Key.Extension, g.OrderBy(o => o.Source.Node).ToArray())
                 { Registrations = registrations?.For(g.Key.ContextId, g.Key.Extension) ?? [], RegistrationsComplete = registrations?.Proves(g.Key.Extension) == true })
-            .Where(a => Matches(a.Extension + " " + string.Join(" ", a.Registrations.Select(r => r.Title + " " + r.Label)) + " " + string.Join(" ", a.Contacts.Select(c => c.IpAddress + " " + c.UserAgent))))
+            .Where(a => Matches(a.Extension + " " + names?[a.Extension] + " " + string.Join(" ", a.Registrations.Select(r => r.Title + " " + r.Label)) + " " + string.Join(" ", a.Contacts.Select(c => c.IpAddress + " " + c.UserAgent))))
             .OrderBy(a => a.Extension, StringComparer.OrdinalIgnoreCase).ThenBy(a => a.ContextId).ToArray();
         var visits = sources.SelectMany(s =>
         {
@@ -74,6 +77,8 @@ public sealed record QueueMonitorOverview(QueueOverview[] Queues, QueueAgentOver
             .OrderByDescending(v => v.Visit.EnteredAt).ToArray();
         return new(queues, agents, visits);
     }
+    // People type names without accents.
+    private static readonly CompareInfo Text = CultureInfo.InvariantCulture.CompareInfo;
     private static string Id(string value) => Guid.TryParse(value, out var id) ? id.ToString("N") : value;
     private static string NodeKey(QueueBoardSample sample) => sample.NodeId != Guid.Empty ? sample.NodeId.ToString("N") : Id(sample.Snapshot?.NodeId ?? sample.Node);
 }
