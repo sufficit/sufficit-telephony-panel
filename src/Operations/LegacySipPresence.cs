@@ -11,10 +11,10 @@ public sealed record LegacySipPresence(long Ts, LegacySipPresence.Contact[] Rows
     public bool Current(DateTimeOffset now) => Ts >= now.ToUnixTimeSeconds() - 360 && Ts <= now.ToUnixTimeSeconds() + 2;
 
     /// <summary>The same evidence as registered devices. The collection has no address, device name or SIP expiry.</summary>
-    public EndpointRegistration[] Registrations(Guid context)
+    public EndpointRegistration[] Registrations(Func<Contact, bool> select)
     {
         var at = DateTimeOffset.FromUnixTimeSeconds(Ts);
-        return Rows.Where(r => r.ContextId == context)
+        return Rows.Where(select)
             .Select(r => new EndpointRegistration(r.ContextId, r.EndpointId, r.Code, r.Code, "google-voip", at, at.AddMinutes(6), null, null)).ToArray();
     }
 

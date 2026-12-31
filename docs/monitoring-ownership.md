@@ -97,6 +97,10 @@ and the legacy SIP collection. "Registered" is not availability, so the summary 
 registered extensions unless every listed extension is watched. "No registration found"
 appears only when every source answered; otherwise the state stays "No current data".
 
+A queue can have members of another company. They are the ones missing from the
+company's catalogue. Managers get their registration from the owner; other users cannot
+read the owner, so the state stays "No current data".
+
 ### Why an extension did not ring
 
 Queues do not call an extension without a registered device (`sufficit-ari`,

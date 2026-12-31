@@ -46,6 +46,7 @@ public sealed class PanelChecks
     [Fact] public Task ContextCard() => ContextCardChecks.Run(Check);
     [Fact] public Task EndpointContact() => EndpointContactChecks.Run(Check);
     [Fact] public Task QueueExtensions() => QueueExtensionChecks.Run(Check);
+    [Fact] public Task SharedExtension() => SharedExtensionChecks.Run(Check);
     [Fact] public void QueueDiagnostic() => QueueDiagnosticChecks.Run(Check);
     [Fact] public void AnnouncementHistory() => AnnouncementHistoryChecks.Run(Check);
     [Fact] public Task Accounting() => AccountingChecks.Run(Check);

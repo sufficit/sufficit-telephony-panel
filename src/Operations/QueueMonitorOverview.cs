@@ -61,7 +61,7 @@ public sealed record QueueMonitorOverview(QueueOverview[] Queues, QueueAgentOver
         var agents = sources.SelectMany(s => (s.Snapshot?.Agents ?? []).Select(a => new QueueAgentObservation(s, a, Fresh(s))))
             .GroupBy(o => (o.Source.ContextId, o.Agent.Extension))
             .Select(g => new QueueAgentOverview(g.Key.ContextId, g.Key.Extension, g.OrderBy(o => o.Source.Node).ToArray())
-                { Registrations = registrations?.For(g.Key.ContextId, g.Key.Extension) ?? [], RegistrationsComplete = registrations?.Complete == true })
+                { Registrations = registrations?.For(g.Key.ContextId, g.Key.Extension) ?? [], RegistrationsComplete = registrations?.Proves(g.Key.Extension) == true })
             .Where(a => Matches(a.Extension + " " + string.Join(" ", a.Registrations.Select(r => r.Title + " " + r.Label)) + " " + string.Join(" ", a.Contacts.Select(c => c.IpAddress + " " + c.UserAgent))))
             .OrderBy(a => a.Extension, StringComparer.OrdinalIgnoreCase).ThenBy(a => a.ContextId).ToArray();
         var visits = sources.SelectMany(s =>

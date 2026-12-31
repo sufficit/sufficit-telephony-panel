@@ -77,6 +77,9 @@ internal static class QueueExtensionChecks
             check(Agent(new([], true)).State(now) == "No registration found", "No device after every source answered");
             check(Agent(new([], false)).State(now) == "No current data", "A missing source never reads as an extension without a device");
             check(Agent(new([device with { ContextId = other }], true)).State(now) == "No registration found", "Another company's device is never used");
+            var shared = device with { ContextId = other };
+            check(Agent(new([shared], true) { Outside = new HashSet<Guid> { endpoint }, OutsideRead = true }).State(now) == "Registered", "A member shared by another company shows its registration there");
+            check(Agent(new([], true) { Outside = new HashSet<Guid> { endpoint } }).State(now) == "No current data", "Who cannot read the owner never sees a shared member as unregistered");
             check(new ExtensionRegistrations([device], true).For(company, "0000006001").Length == 1 && new ExtensionRegistrations([device], true).For(company, "6001").Length == 0,
                 "A legacy title matches exactly, a short number never does");
 
@@ -86,7 +89,7 @@ internal static class QueueExtensionChecks
             check(overview.Agents.Single().State(now) == "Unregistered", "Current presence of the queues decides over the registration list");
 
             var legacy = new LegacySipPresence(now.ToUnixTimeSeconds(), [new(company, endpoint, "0000006001", "OK"), new(other, Guid.NewGuid(), "0000006002", "OK")]);
-            check(legacy.Registrations(company) is [{ Node: "google-voip" } sip] && sip.EndpointId == endpoint && legacy.Current(now) && !legacy.Current(now.AddMinutes(7)),
+            check(legacy.Registrations(r => r.ContextId == company) is [{ Node: "google-voip" } sip] && sip.EndpointId == endpoint && legacy.Current(now) && !legacy.Current(now.AddMinutes(7)),
                 "Legacy SIP evidence is limited to the company and to its collection interval");
         }
         finally { File.Delete(key); }
